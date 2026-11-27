@@ -444,15 +444,15 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
         {/* Row 1: Date Switcher & Compact Stats */}
         <div className="flex items-center justify-between gap-2 pb-2.5 sm:pb-3.5 border-b border-slate-100 flex-wrap">
           {/* Date controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <div className="flex items-center bg-slate-100/90 p-0.5 sm:p-1 rounded-xl border border-slate-200/70">
               <button
                 type="button"
                 onClick={() => handleStepDate(-1)}
-                className="p-1 sm:p-1.5 hover:bg-white rounded-lg text-slate-600 transition-colors"
+                className="p-1.5 hover:bg-white rounded-lg text-slate-600 transition-colors"
                 title="前一天"
               >
-                <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <ChevronLeft className="w-4 h-4" />
               </button>
               <div className="flex items-center gap-1 px-1.5 sm:px-2.5">
                 <Calendar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
@@ -466,10 +466,10 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleStepDate(1)}
-                className="p-1 sm:p-1.5 hover:bg-white rounded-lg text-slate-600 transition-colors"
+                className="p-1.5 hover:bg-white rounded-lg text-slate-600 transition-colors"
                 title="后一天"
               >
-                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
@@ -477,14 +477,14 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => onDateChange(todayStr)}
-                className="text-[11px] text-indigo-600 hover:text-indigo-700 font-semibold px-2 py-1 rounded-lg bg-indigo-50 border border-indigo-100 shrink-0"
+                className="text-[11px] text-indigo-600 hover:text-indigo-700 font-semibold px-2.5 py-1.5 sm:py-1 rounded-lg bg-indigo-50 border border-indigo-100 shrink-0"
               >
                 回今日
               </button>
             )}
 
             {/* Lunar Calendar & 24 Solar Terms Display Pill */}
-            <div className="flex items-center gap-1.5 px-2 py-1 bg-amber-50/80 border border-amber-200/70 rounded-xl text-xs text-amber-900 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50/80 border border-amber-200/70 rounded-xl text-xs text-amber-900 flex-wrap">
               <Moon className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <span className="font-medium text-[11px] sm:text-xs">
                 {lunarInfo.yearGanZhi}({lunarInfo.yearShengXiao})年 · {lunarInfo.monthInChinese}{lunarInfo.dayInChinese}
@@ -528,10 +528,10 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
         {/* Row 2: Status Filter Chips & View Mode Switcher */}
         <div className="pt-2.5 sm:pt-3 flex flex-wrap items-center justify-between gap-2">
           {/* Status Pills */}
-          <div className="flex items-center gap-1 overflow-x-auto py-0.5 no-scrollbar">
+          <div className="flex items-center gap-1 overflow-x-auto py-0.5 no-scrollbar w-full sm:w-auto">
             <button
               onClick={() => setStatusFilter('all')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                 statusFilter === 'all'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100'
@@ -541,7 +541,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
             </button>
             <button
               onClick={() => setStatusFilter('pending')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
                 statusFilter === 'pending'
                   ? 'bg-amber-500 text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100'
@@ -553,7 +553,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
             {metrics.timeSensitiveCount > 0 && (
               <button
                 onClick={() => setStatusFilter('timeSensitive')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
                   statusFilter === 'timeSensitive'
                     ? 'bg-rose-600 text-white shadow-2xs ring-2 ring-rose-200'
                     : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/70'
@@ -566,7 +566,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
             )}
             <button
               onClick={() => setStatusFilter('done')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
                 statusFilter === 'done'
                   ? 'bg-emerald-600 text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100'
@@ -577,7 +577,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
             </button>
             <button
               onClick={() => setStatusFilter('skipped')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                 statusFilter === 'skipped'
                   ? 'bg-slate-600 text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100'
@@ -594,7 +594,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => setTimeSensitiveFirst((prev) => !prev)}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+                className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] font-semibold transition-colors flex items-center gap-1 ${
                   timeSensitiveFirst ? 'bg-rose-100 text-rose-800 font-bold shadow-2xs' : 'text-slate-500 hover:text-slate-700'
                 }`}
                 title="开启后将时间敏感活动优先置顶展示"
@@ -605,7 +605,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSortByTime((prev) => !prev)}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+                className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] font-semibold transition-colors flex items-center gap-1 ${
                   sortByTime ? 'bg-indigo-100 text-indigo-800 font-bold shadow-2xs' : 'text-slate-500 hover:text-slate-700'
                 }`}
                 title="开启后按照预设时间（08:00 -> 10:00 -> 12:00 等）顺序排列"
@@ -616,15 +616,25 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
             </div>
 
             {/* Search */}
-            <div className="relative flex-1 sm:w-36">
-              <Search className="w-3 h-3 absolute left-2.5 top-2 text-slate-400" />
+            <div className="relative flex-1 sm:w-40 min-w-[130px]">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜索任务/App..."
-                className="w-full pl-7 pr-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-hidden focus:bg-white focus:ring-1 focus:ring-indigo-500"
+                className="w-full pl-8 pr-7 py-1.5 sm:py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-hidden focus:bg-white focus:ring-1 focus:ring-indigo-500"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1.5 sm:top-1 p-0.5 text-slate-400 hover:text-slate-600"
+                  aria-label="清空搜索"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             {/* Platform Dropdown */}
@@ -632,7 +642,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <select
                 value={selectedPlatform}
                 onChange={(e) => setSelectedPlatform(e.target.value)}
-                className="bg-slate-50 border border-slate-200 text-xs text-slate-700 py-1 px-2 rounded-lg focus:outline-hidden"
+                className="bg-slate-50 border border-slate-200 text-xs text-slate-700 py-1.5 sm:py-1 px-2 rounded-lg focus:outline-hidden"
               >
                 <option value="all">全平台</option>
                 {platformsList.map((p) => (
@@ -648,7 +658,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('platform')}
-                className={`p-1 rounded-md text-xs transition-colors flex items-center gap-1 ${
+                className={`p-1.5 sm:p-1 rounded-md text-xs transition-colors flex items-center gap-1 ${
                   viewMode === 'platform' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500'
                 }`}
                 title="按 App 聚合办理"
@@ -659,7 +669,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('category')}
-                className={`p-1 rounded-md text-xs transition-colors flex items-center gap-1 ${
+                className={`p-1.5 sm:p-1 rounded-md text-xs transition-colors flex items-center gap-1 ${
                   viewMode === 'category' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500'
                 }`}
                 title="按分类分组"
@@ -670,7 +680,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('flat')}
-                className={`p-1 rounded-md text-xs transition-colors flex items-center gap-1 ${
+                className={`p-1.5 sm:p-1 rounded-md text-xs transition-colors flex items-center gap-1 ${
                   viewMode === 'flat' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500'
                 }`}
                 title="平铺列表"
@@ -681,77 +691,80 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Multi-selection Bar */}
-        {selectedRecordIds.size > 0 && (
-          <div className="mt-2.5 p-2 bg-indigo-50/90 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-2 animate-in fade-in">
-            <span className="text-xs font-semibold text-indigo-900">
-              已选 {selectedRecordIds.size} 项
-            </span>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => handleBatchAction('pending')}
-                className="px-2.5 py-1 bg-sky-600 text-white rounded-lg text-xs font-semibold hover:bg-sky-700 transition-colors flex items-center gap-1"
-              >
-                <RotateCcw className="w-3 h-3" />
-                批量恢复待办
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBatchAction('done')}
-                className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition-colors flex items-center gap-1"
-              >
-                <CheckCircle2 className="w-3 h-3" />
-                批量完成
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBatchAction('skipped')}
-                className="px-2.5 py-1 bg-slate-600 text-white rounded-lg text-xs font-semibold hover:bg-slate-700 transition-colors flex items-center gap-1"
-              >
-                <Clock className="w-3 h-3" />
-                批量跳过
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedRecordIds(new Set())}
-                className="text-xs text-slate-500 px-1.5 py-1"
-              >
-                取消
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Undo Last Action Toast Banner */}
-      {undoBanner && onUndoLastAction && (
-        <div className="bg-slate-900 text-white rounded-xl px-3.5 py-2.5 shadow-md flex items-center justify-between gap-3 animate-in fade-in">
-          <div className="flex items-center gap-2 text-xs min-w-0">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="truncate font-medium">{undoBanner.label}</span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onUndoLastAction}
-              className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold flex items-center gap-1 transition-colors"
-            >
-              <RotateCcw className="w-3 h-3" />
-              撤销刚才操作
-            </button>
-            {onDismissUndo && (
-              <button
-                type="button"
-                onClick={onDismissUndo}
-                className="p-1 text-slate-400 hover:text-white rounded-md"
-                title="关闭提示"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+      {/* Floating (Mobile Bottom Thumb Zone) / Inline (Desktop) Batch Selection & Undo Bars */}
+      {(selectedRecordIds.size > 0 || (undoBanner && onUndoLastAction)) && (
+        <div className="fixed bottom-16 inset-x-2.5 sm:static sm:inset-x-auto z-30 space-y-2 pointer-events-none sm:pointer-events-auto">
+          {selectedRecordIds.size > 0 && (
+            <div className="pointer-events-auto p-2.5 bg-indigo-50/95 backdrop-blur-md border border-indigo-200 rounded-xl shadow-lg sm:shadow-none flex flex-wrap items-center justify-between gap-2 animate-in fade-in">
+              <span className="text-xs font-bold text-indigo-900">
+                已选 {selectedRecordIds.size} 项
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => handleBatchAction('pending')}
+                  className="px-2.5 py-1.5 sm:py-1 bg-sky-600 text-white rounded-lg text-xs font-semibold hover:bg-sky-700 transition-colors flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  恢复待办
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBatchAction('done')}
+                  className="px-2.5 py-1.5 sm:py-1 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition-colors flex items-center gap-1"
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  批量完成
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBatchAction('skipped')}
+                  className="px-2.5 py-1.5 sm:py-1 bg-slate-600 text-white rounded-lg text-xs font-semibold hover:bg-slate-700 transition-colors flex items-center gap-1"
+                >
+                  <Clock className="w-3 h-3" />
+                  批量跳过
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecordIds(new Set())}
+                  className="text-xs text-slate-600 px-2 py-1.5 sm:py-1 font-medium"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          )}
+
+          {undoBanner && onUndoLastAction && (
+            <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-xl px-3.5 py-2.5 shadow-xl sm:shadow-md flex items-center justify-between gap-2.5 animate-in fade-in border border-slate-700/60">
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="truncate font-medium">{undoBanner.label}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onUndoLastAction}
+                  className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold flex items-center gap-1 transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  撤销刚才操作
+                </button>
+                {onDismissUndo && (
+                  <button
+                    type="button"
+                    onClick={onDismissUndo}
+                    className="p-1.5 sm:p-1 text-slate-400 hover:text-white rounded-md"
+                    title="关闭提示"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -853,25 +866,25 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                       return (
                         <div
                           key={rec.id}
-                          className={`px-3 py-2 sm:px-5 sm:py-3 flex items-center justify-between gap-2.5 transition-colors ${
+                          className={`px-3 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 transition-colors ${
                             isDone ? 'bg-emerald-50/20' : 'hover:bg-slate-50/60'
                           }`}
                         >
-                          {/* Left: Checkbox + Action toggle + Info */}
-                          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
+                          {/* Top/Left: Checkbox + Action toggle + Info */}
+                          <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
                             {/* Checkbox for batch */}
                             <input
                               type="checkbox"
                               checked={selectedRecordIds.has(rec.id)}
                               onChange={() => toggleSelectRecord(rec.id)}
-                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
+                              className="mt-1 sm:mt-0 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
                             />
 
                             {/* Large Touch Target Status Button */}
                             <button
                               type="button"
                               onClick={() => handleQuickToggleDone(rec)}
-                              className="p-1 -m-1 shrink-0 focus:outline-hidden"
+                              className="p-1.5 -m-1 shrink-0 focus:outline-hidden"
                               title={
                                 isDone
                                   ? '点击撤销完成并恢复待提醒'
@@ -891,17 +904,42 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               )}
                             </button>
 
-                            {/* Middle Info (Dense 2-line layout) */}
+                            {/* Middle Info (Full-width readable title + mobile amount on right) */}
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
+                              <div className="flex items-start justify-between gap-2">
                                 <span
-                                  className={`text-xs sm:text-sm font-semibold truncate ${
+                                  className={`text-[13px] sm:text-sm font-semibold leading-snug break-words ${
                                     isDone ? 'text-slate-400 line-through' : 'text-slate-800'
                                   }`}
                                 >
                                   {rec.name}
                                 </span>
 
+                                {/* Mobile inline amount */}
+                                <div className="sm:hidden shrink-0 text-right pt-0.5">
+                                  {rec.currency === 'CNY' ? (
+                                    <div className="text-xs font-bold tabular-nums text-slate-800">
+                                      {isDone ? (
+                                        <span className={(rec.actual ?? 0) > 0 ? 'text-emerald-700 font-bold' : 'text-slate-400 font-semibold'}>
+                                          ¥{(rec.actual ?? 0).toFixed(2)}
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-500 font-medium">
+                                          预 ¥{(rec.expected ?? rule?.amount ?? 0).toFixed(2)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="text-xs font-semibold tabular-nums text-amber-600">
+                                      {isDone
+                                        ? `${(rec.actual ?? 0).toLocaleString()} 分`
+                                        : `预 ${(rec.expected ?? rule?.amount ?? 0).toLocaleString()} 分`}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 flex-wrap mt-1">
                                 <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-slate-100 text-slate-600 font-medium">
                                   {rec.category}
                                 </span>
@@ -1062,19 +1100,19 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
 
                               {/* App Internal Path Guidance */}
                               {pathText && (
-                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500 font-mono">
+                                <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500 font-mono">
                                   <ArrowRight className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                                  <span className="truncate max-w-[200px] sm:max-w-md">{pathText}</span>
+                                  <span className="truncate max-w-[240px] sm:max-w-md">{pathText}</span>
                                   <button
                                     type="button"
                                     onClick={() => handleCopyPath(pathText, rec.id)}
-                                    className="p-0.5 text-slate-400 hover:text-slate-700 transition-colors shrink-0"
+                                    className="p-1 text-slate-400 hover:text-slate-700 transition-colors shrink-0"
                                     title="复制路径"
                                   >
                                     {copiedPathId === rec.id ? (
                                       <Check className="w-3 h-3 text-emerald-600" />
                                     ) : (
-                                      <Copy className="w-2.5 h-2.5" />
+                                      <Copy className="w-3 h-3" />
                                     )}
                                   </button>
                                 </div>
@@ -1082,17 +1120,17 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
 
                               {/* Feedback / Notes */}
                               {rec.feedback && (
-                                <div className="text-[10px] text-indigo-700 font-mono truncate">
+                                <div className="text-[10px] text-indigo-700 font-mono truncate mt-0.5">
                                   备注: {rec.feedback}
                                 </div>
                               )}
                             </div>
                           </div>
 
-                          {/* Right: Yield & Fast Action */}
-                          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                            {/* Yield display */}
-                            <div className="text-right">
+                          {/* Bottom/Right: Desktop Yield & Fast Actions */}
+                          <div className="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0 pl-10 sm:pl-0">
+                            {/* Desktop Yield display */}
+                            <div className="hidden sm:block text-right">
                               {rec.currency === 'CNY' ? (
                                 <div className="text-xs font-bold tabular-nums text-slate-800">
                                   {isDone ? (
@@ -1119,7 +1157,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleRestoreToPending(rec)}
-                                className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors shrink-0 ${
+                                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors shrink-0 ${
                                   isSkipped
                                     ? 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200'
                                     : 'bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border-slate-200'
@@ -1136,7 +1174,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onSkipMonthRemaining(rec.ruleId, currentDate)}
-                                className="hidden sm:inline-flex px-1.5 py-0.5 rounded-md text-[10px] font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors"
+                                className="inline-flex items-center px-2 py-1.5 sm:py-1 rounded-lg text-[11px] font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors shrink-0"
                                 title="本任务本月不再提醒（自动跳过当月后续待办）"
                               >
                                 本月免提醒
@@ -1147,7 +1185,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setActiveCheckInRecord(rec)}
-                              className="px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition-colors border border-slate-200 shrink-0"
+                              className="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition-colors border border-slate-200 shrink-0"
                             >
                               详情
                             </button>
@@ -1186,21 +1224,21 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                     return (
                       <div
                         key={rec.id}
-                        className={`px-3 py-2 sm:px-5 sm:py-3 flex items-center justify-between gap-2.5 ${
+                        className={`px-3 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
                           isDone ? 'bg-emerald-50/20' : 'hover:bg-slate-50/60'
                         }`}
                       >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                           <input
                             type="checkbox"
                             checked={selectedRecordIds.has(rec.id)}
                             onChange={() => toggleSelectRecord(rec.id)}
-                            className="rounded border-slate-300 text-indigo-600 shrink-0"
+                            className="mt-1 sm:mt-0 w-4 h-4 rounded border-slate-300 text-indigo-600 shrink-0"
                           />
                           <button
                             type="button"
                             onClick={() => handleQuickToggleDone(rec)}
-                            className="focus:outline-hidden shrink-0"
+                            className="p-1.5 -m-1 focus:outline-hidden shrink-0"
                             title={
                               isDone
                                 ? '点击撤销完成并恢复待提醒'
@@ -1220,18 +1258,39 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                             )}
                           </button>
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-indigo-50 text-indigo-700">
-                                {rec.platform}
-                              </span>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-indigo-50 text-indigo-700 shrink-0">
+                                  {rec.platform}
+                                </span>
+                                <span
+                                  className={`text-[13px] sm:text-sm font-semibold leading-snug break-words ${
+                                    isDone ? 'text-slate-400 line-through' : 'text-slate-800'
+                                  }`}
+                                >
+                                  {rec.name}
+                                </span>
+                              </div>
                               <span
-                                className={`text-xs sm:text-sm font-semibold truncate ${
-                                  isDone ? 'text-slate-400 line-through' : 'text-slate-800'
+                                className={`sm:hidden shrink-0 text-xs font-bold tabular-nums pt-0.5 ${
+                                  isDone
+                                    ? (rec.actual ?? 0) > 0
+                                      ? 'text-emerald-700'
+                                      : 'text-slate-400'
+                                    : 'text-slate-500'
                                 }`}
                               >
-                                {rec.name}
+                                {rec.currency === 'CNY'
+                                  ? isDone
+                                    ? `¥${(rec.actual ?? 0).toFixed(2)}`
+                                    : `预 ¥${(rec.expected ?? rule?.amount ?? 0).toFixed(2)}`
+                                  : isDone
+                                    ? `${(rec.actual ?? 0).toLocaleString()} 分`
+                                    : `预 ${(rec.expected ?? rule?.amount ?? 0).toLocaleString()} 分`}
                               </span>
+                            </div>
 
+                            <div className="flex items-center gap-1 flex-wrap mt-1">
                               {(rec.time || rule?.time) && (
                                 <span
                                   className={`text-[10px] font-mono font-medium px-1.5 py-0.2 rounded-md border flex items-center gap-0.5 ${
@@ -1333,16 +1392,16 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               </p>
                             )}
                             {rec.feedback && (
-                              <div className="text-[10px] text-indigo-700 font-mono truncate">
+                              <div className="text-[10px] text-indigo-700 font-mono truncate mt-0.5">
                                 备注: {rec.feedback}
                               </div>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <div className="flex items-center justify-end gap-2 shrink-0 pl-10 sm:pl-0">
                           <span
-                            className={`text-xs font-semibold tabular-nums ${
+                            className={`hidden sm:inline text-xs font-semibold tabular-nums ${
                               isDone
                                 ? (rec.actual ?? 0) > 0
                                   ? 'text-emerald-700'
@@ -1362,7 +1421,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleRestoreToPending(rec)}
-                              className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors shrink-0 ${
+                              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors shrink-0 ${
                                 isSkipped
                                   ? 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200'
                                   : 'bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border-slate-200'
@@ -1376,7 +1435,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setActiveCheckInRecord(rec)}
-                            className="text-xs text-slate-500 hover:text-indigo-600 border border-slate-200 px-2 py-1 rounded-lg"
+                            className="text-xs text-slate-600 hover:text-indigo-600 border border-slate-200 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg font-medium"
                           >
                             详情
                           </button>
@@ -1400,21 +1459,21 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
             return (
               <div
                 key={rec.id}
-                className={`px-3 py-2 sm:px-5 sm:py-3 flex items-center justify-between gap-2.5 ${
+                className={`px-3 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
                   isDone ? 'bg-emerald-50/20' : 'hover:bg-slate-50/60'
                 }`}
               >
-                <div className="flex items-center gap-2 flex-1 min-w-0">
+                <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
                   <input
                     type="checkbox"
                     checked={selectedRecordIds.has(rec.id)}
                     onChange={() => toggleSelectRecord(rec.id)}
-                    className="rounded border-slate-300 text-indigo-600 shrink-0"
+                    className="mt-1 sm:mt-0 w-4 h-4 rounded border-slate-300 text-indigo-600 shrink-0"
                   />
                   <button
                     type="button"
                     onClick={() => handleQuickToggleDone(rec)}
-                    className="focus:outline-hidden shrink-0"
+                    className="p-1.5 -m-1 focus:outline-hidden shrink-0"
                     title={
                       isDone
                         ? '点击撤销完成并恢复待提醒'
@@ -1434,17 +1493,39 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                     )}
                   </button>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-slate-700">{rec.platform}</span>
-                      <span className="text-slate-300">·</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded-md shrink-0">
+                          {rec.platform}
+                        </span>
+                        <span
+                          className={`text-[13px] sm:text-sm font-semibold leading-snug break-words ${
+                            isDone ? 'text-slate-400 line-through' : 'text-slate-800'
+                          }`}
+                        >
+                          {rec.name}
+                        </span>
+                      </div>
                       <span
-                        className={`text-xs sm:text-sm font-semibold truncate ${
-                          isDone ? 'text-slate-400 line-through' : 'text-slate-800'
+                        className={`sm:hidden shrink-0 text-xs font-bold tabular-nums pt-0.5 ${
+                          isDone
+                            ? (rec.actual ?? 0) > 0
+                              ? 'text-emerald-700'
+                              : 'text-slate-400'
+                            : 'text-slate-500'
                         }`}
                       >
-                        {rec.name}
+                        {rec.currency === 'CNY'
+                          ? isDone
+                            ? `¥${(rec.actual ?? 0).toFixed(2)}`
+                            : `预 ¥${(rec.expected ?? rule?.amount ?? 0).toFixed(2)}`
+                          : isDone
+                            ? `${(rec.actual ?? 0).toLocaleString()} 分`
+                            : `预 ${(rec.expected ?? rule?.amount ?? 0).toLocaleString()} 分`}
                       </span>
+                    </div>
 
+                    <div className="flex items-center gap-1 flex-wrap mt-1">
                       {(rec.time || rule?.time) && (
                         <span
                           className={`text-[10px] font-mono font-medium px-1.5 py-0.2 rounded-md border flex items-center gap-0.5 ${
@@ -1541,19 +1622,19 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                         )}
                     </div>
                     {(rec.path || rule?.path) && (
-                      <p className="text-[11px] text-slate-400 font-mono truncate">{rec.path || rule?.path}</p>
+                      <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">{rec.path || rule?.path}</p>
                     )}
                     {rec.feedback && (
-                      <div className="text-[10px] text-indigo-700 font-mono truncate">
+                      <div className="text-[10px] text-indigo-700 font-mono truncate mt-0.5">
                         备注: {rec.feedback}
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div className="flex items-center justify-end gap-2 shrink-0 pl-10 sm:pl-0">
                   <span
-                    className={`text-xs font-bold tabular-nums ${
+                    className={`hidden sm:inline text-xs font-bold tabular-nums ${
                       isDone
                         ? (rec.actual ?? 0) > 0
                           ? 'text-emerald-700'
@@ -1573,7 +1654,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRestoreToPending(rec)}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors shrink-0 ${
+                      className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors shrink-0 ${
                         isSkipped
                           ? 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200'
                           : 'bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border-slate-200'
@@ -1587,7 +1668,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveCheckInRecord(rec)}
-                    className="text-xs text-indigo-600 hover:underline px-1.5 py-1"
+                    className="text-xs text-slate-600 hover:text-indigo-600 border border-slate-200 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg font-medium"
                   >
                     详情
                   </button>

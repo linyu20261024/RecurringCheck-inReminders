@@ -15,6 +15,7 @@ import {
   Sparkles,
   Moon,
   Bell,
+  Copy,
 } from 'lucide-react';
 import {
   ALL_SOLAR_TERMS,
@@ -25,8 +26,12 @@ import {
 } from '../services/lunarCalendar';
 import {
   addDays,
+  formatDate,
   formatGregorianYearlyText,
   getNextGregorianYearlyMatchDate,
+  getTodayString,
+  getRuleLifecycleStatus,
+  RuleLifecycleStatus,
 } from '../services/dataStorage';
 
 interface RuleManagerViewProps {
@@ -50,9 +55,14 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [platformFilter, setPlatformFilter] = useState('all');
   const [frequencyFilter, setFrequencyFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | RuleLifecycleStatus>('all');
+
+  const realTodayStr = useMemo(() => getTodayString(), []);
 
   // Modal state
   const [editingRule, setEditingRule] = useState<TaskRule | null>(null);
+  const [copySourceRule, setCopySourceRule] = useState<TaskRule | null>(null);
+  const [copyWeeklyEverydayConfirmed, setCopyWeeklyEverydayConfirmed] = useState<boolean>(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Form fields
@@ -113,27 +123,57 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
     return Array.from(new Set(rules.map((r) => r.category))).sort();
   }, [rules]);
 
-  // Filtered rules
-  const filteredRules = useMemo(() => {
-    return rules.filter((r) => {
-      if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
-      if (platformFilter !== 'all' && r.platform !== platformFilter) return false;
-      if (frequencyFilter !== 'all' && r.frequency !== frequencyFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchName = r.name.toLowerCase().includes(q);
-        const matchPlat = r.platform.toLowerCase().includes(q);
-        const matchPath = (r.path || '').toLowerCase().includes(q);
-        const matchNotes = (r.notes || '').toLowerCase().includes(q);
-        const matchCategory = (r.category || '').toLowerCase().includes(q);
-        if (!matchName && !matchPlat && !matchPath && !matchNotes && !matchCategory) return false;
-      }
-      return true;
+  // Lifecycle status counts across all rules
+  const statusCounts = useMemo(() => {
+    const counts: Record<RuleLifecycleStatus, number> = {
+      active: 0,
+      expired: 0,
+      upcoming: 0,
+      paused: 0,
+    };
+    rules.forEach((r) => {
+      counts[getRuleLifecycleStatus(r, realTodayStr)] += 1;
     });
-  }, [rules, categoryFilter, platformFilter, frequencyFilter, searchQuery]);
+    return counts;
+  }, [rules, realTodayStr]);
+
+  // Filtered rules (sorted: active & upcoming first, then paused, then expired)
+  const filteredRules = useMemo(() => {
+    const orderWeight: Record<RuleLifecycleStatus, number> = {
+      active: 0,
+      upcoming: 1,
+      paused: 2,
+      expired: 3,
+    };
+    return rules
+      .filter((r) => {
+        const status = getRuleLifecycleStatus(r, realTodayStr);
+        if (statusFilter !== 'all' && status !== statusFilter) return false;
+        if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
+        if (platformFilter !== 'all' && r.platform !== platformFilter) return false;
+        if (frequencyFilter !== 'all' && r.frequency !== frequencyFilter) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.trim().toLowerCase();
+          const matchName = r.name.toLowerCase().includes(q);
+          const matchPlat = r.platform.toLowerCase().includes(q);
+          const matchPath = (r.path || '').toLowerCase().includes(q);
+          const matchNotes = (r.notes || '').toLowerCase().includes(q);
+          const matchCategory = (r.category || '').toLowerCase().includes(q);
+          if (!matchName && !matchPlat && !matchPath && !matchNotes && !matchCategory) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const sa = orderWeight[getRuleLifecycleStatus(a, realTodayStr)];
+        const sb = orderWeight[getRuleLifecycleStatus(b, realTodayStr)];
+        return sa - sb;
+      });
+  }, [rules, statusFilter, categoryFilter, platformFilter, frequencyFilter, searchQuery, realTodayStr]);
 
   const handleOpenAddModal = () => {
     setEditingRule(null);
+    setCopySourceRule(null);
+    setCopyWeeklyEverydayConfirmed(false);
     setFormError(null);
     setFormName('');
     setFormPlatform('');
@@ -181,6 +221,8 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
 
   const handleOpenEditModal = (rule: TaskRule) => {
     setEditingRule(rule);
+    setCopySourceRule(null);
+    setCopyWeeklyEverydayConfirmed(false);
     setFormError(null);
     setFormName(rule.name);
     setFormPlatform(rule.platform);
@@ -238,6 +280,61 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
     setIsModalOpen(true);
   };
 
+  // Copy-create from an existing rule: inherit all non-time fields, clear date/time fields so user must select
+  const handleOpenCopyModal = (rule: TaskRule) => {
+    setEditingRule(null);
+    setCopySourceRule(rule);
+    setCopyWeeklyEverydayConfirmed(false);
+    setFormError(null);
+
+    // Inherited fields
+    setFormName(rule.name);
+    setFormPlatform(rule.platform);
+    setFormCategory(rule.category);
+    setFormFrequency(rule.frequency);
+    setHasMonthlyLimit(!!rule.monthlyLimit && rule.monthlyLimit > 0);
+    setFormMonthlyLimit(rule.monthlyLimit ? String(rule.monthlyLimit) : '1');
+    setHasWeeklyLimit(!!rule.weeklyLimit && rule.weeklyLimit > 0);
+    setFormWeeklyLimit(rule.weeklyLimit ? String(rule.weeklyLimit) : '1');
+    setHasSolarTermLimit(!!rule.solarTermLimit && rule.solarTermLimit > 0);
+    setFormSolarTermLimit(rule.solarTermLimit ? String(rule.solarTermLimit) : '1');
+    setFormMonthlyPolicy(rule.monthPolicy === 'lastDay' ? 'lastDay' : 'skip');
+    setFormIntervalN(rule.intervalN ? String(rule.intervalN) : '2');
+    setFormIntervalUnit(rule.unit === 'week' ? 'week' : 'day');
+    setFormYearlyLastDayPolicy(rule.monthPolicy === 'skip' ? 'skip' : 'lastDay');
+    const isYearlyLunar = !!(rule.lunarMonths && rule.lunarMonths.length > 0);
+    setFormLunarMode(isYearlyLunar ? 'yearly' : 'monthly');
+    setFormLunarIncludeLeap(!!rule.lunarIncludeLeapMonth);
+    setFormLunarLastDayPolicy(rule.lunarLastDayPolicy === 'skip' ? 'skip' : 'lastDay');
+    setFormRemindAdvanceDays(rule.remindAdvanceDays ? String(rule.remindAdvanceDays) : '0');
+    setFormAmount(String(rule.amount ?? 0));
+    setFormCurrency(rule.currency);
+    setFormSingleCapAmount(rule.singleCapAmount && rule.singleCapAmount > 0 ? String(rule.singleCapAmount) : '');
+    setHasPeriodCap(!!rule.periodCapAmount && rule.periodCapAmount > 0);
+    setFormPeriodCapAmount(rule.periodCapAmount && rule.periodCapAmount > 0 ? String(rule.periodCapAmount) : '');
+    setFormPeriodCapScope(rule.periodCapScope || 'month');
+    setFormPriority(rule.priority);
+    setFormTimeSensitive(!!rule.timeSensitive);
+    setFormPath(rule.path || '');
+    setFormNotes(rule.notes || '');
+
+    // Time & Date fields cleared for explicit selection
+    setFormStartDate('');
+    setHasEndDate(!!rule.endDate);
+    setFormEndDate('');
+    setFormTime('');
+    setFormDeadline('');
+    setFormWeekdays([]);
+    setFormMonthdays('');
+    setFormSolarMonths([]);
+    setFormYearlyDays([]);
+    setFormLunarMonths([]);
+    setFormLunarMonthdays([]);
+    setFormSolarTerms([]);
+
+    setIsModalOpen(true);
+  };
+
   const handleSaveRule = () => {
     if (!formPlatform.trim()) {
       setFormError('请填写「所属平台 / 分类对象」');
@@ -246,6 +343,43 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
     if (!formName.trim()) {
       setFormError('请填写「任务名称」');
       return;
+    }
+
+    if (copySourceRule) {
+      if (!formStartDate.trim()) {
+        setFormError('复制创建需重新选定「开始生效日期」');
+        return;
+      }
+      if (hasEndDate && !formEndDate.trim()) {
+        setFormError('已勾选截止日期，请选定「结束截止日期」或勾选长期有效');
+        return;
+      }
+      if (!formTime.trim()) {
+        setFormError('复制创建需重新选定「执行时间点」（可直接点击快捷时间按钮）');
+        return;
+      }
+      if (formFrequency === 'weekly' && formWeekdays.length === 0 && !copyWeeklyEverydayConfirmed) {
+        setFormError('请选定每周提醒的星期几（或点击「每周每天均可触发」）');
+        return;
+      }
+      if (formFrequency === 'yearly' && (formSolarMonths.length === 0 || formYearlyDays.length === 0)) {
+        setFormError('请选定公历每年的月份与日期');
+        return;
+      }
+      if (formFrequency === 'lunar') {
+        if (formLunarMode === 'yearly' && formLunarMonths.length === 0) {
+          setFormError('请选定农历年份对应的月份');
+          return;
+        }
+        if (formLunarMonthdays.length === 0) {
+          setFormError('请至少选定 1 个农历触发日期');
+          return;
+        }
+      }
+      if (formFrequency === 'solar' && formSolarTerms.length === 0) {
+        setFormError('请至少选择 1 个适用的中国节气');
+        return;
+      }
     }
 
     const cleanStartDate = formStartDate || currentDate;
@@ -399,15 +533,72 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
       onAddRule(newRule);
     }
 
+    setCopySourceRule(null);
     setIsModalOpen(false);
   };
 
   const toggleRuleActive = (rule: TaskRule) => {
+    const lifecycle = getRuleLifecycleStatus(rule, realTodayStr);
+    if (lifecycle === 'expired') {
+      handleOpenEditModal(rule);
+      return;
+    }
     onUpdateRule({
       ...rule,
       active: !rule.active,
       updatedAt: new Date().toISOString(),
     });
+  };
+
+  const renderStatusBadge = (rule: TaskRule, compact = false) => {
+    const lifecycle = getRuleLifecycleStatus(rule, realTodayStr);
+    const sizeCls = compact ? 'text-[11px] px-2.5 py-1' : 'text-xs px-2 py-0.5';
+    if (lifecycle === 'expired') {
+      return (
+        <button
+          type="button"
+          onClick={() => handleOpenEditModal(rule)}
+          className={`${sizeCls} font-semibold rounded-lg transition-colors bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100`}
+          title="规则有效期已截止，点击编辑延长日期或使用复制创建"
+        >
+          已过期
+        </button>
+      );
+    }
+    if (lifecycle === 'upcoming') {
+      return (
+        <button
+          type="button"
+          onClick={() => toggleRuleActive(rule)}
+          className={`${sizeCls} font-semibold rounded-lg transition-colors bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100`}
+          title={`未到开始日期 (${rule.startDate})，点击可暂停`}
+        >
+          待生效
+        </button>
+      );
+    }
+    if (lifecycle === 'paused') {
+      return (
+        <button
+          type="button"
+          onClick={() => toggleRuleActive(rule)}
+          className={`${sizeCls} font-semibold rounded-lg transition-colors bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200`}
+          title="已手动暂停，点击恢复启用"
+        >
+          已暂停
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => toggleRuleActive(rule)}
+        className={`${sizeCls} font-semibold rounded-lg transition-colors bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100`}
+        title="规则生效中，点击可暂停"
+      >
+        生效中
+      </button>
+    );
   };
 
   const toggleWeekday = (day: number) => {
@@ -454,31 +645,73 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="w-full sm:w-auto px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition-colors shrink-0"
+            className="w-full sm:w-auto px-4 py-2.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition-colors shrink-0"
           >
             <Plus className="w-4 h-4" />
             新增周期任务规则
           </button>
         </div>
 
-        {/* Filter Controls (Compact on mobile) */}
-        <div className="pt-3 mt-3 border-t border-slate-100 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+        {/* Status Filter Pills (Reveals expired vs active vs paused accurately) */}
+        <div className="pt-3 mt-3 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {(
+            [
+              { key: 'all', label: `全部 (${rules.length})`, activeCls: 'bg-slate-900 text-white' },
+              { key: 'active', label: `生效中 (${statusCounts.active})`, activeCls: 'bg-emerald-600 text-white' },
+              { key: 'expired', label: `已过期 (${statusCounts.expired})`, activeCls: 'bg-rose-600 text-white' },
+              { key: 'upcoming', label: `待生效 (${statusCounts.upcoming})`, activeCls: 'bg-sky-600 text-white' },
+              { key: 'paused', label: `已暂停 (${statusCounts.paused})`, activeCls: 'bg-slate-600 text-white' },
+            ] as const
+          ).map((item) => {
+            if (item.key !== 'all' && item.key !== 'active' && item.key !== 'expired' && statusCounts[item.key] === 0) {
+              return null;
+            }
+            const selected = statusFilter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setStatusFilter(item.key)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                  selected
+                    ? `${item.activeCls} shadow-2xs`
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filter Controls (Thumb-friendly on mobile) */}
+        <div className="pt-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <div className="relative col-span-2 sm:flex-1 sm:min-w-[180px]">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索规则/App/路径..."
-              className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:bg-white focus:ring-1 focus:ring-indigo-500"
+              placeholder="搜索规则/App/路径/备注..."
+              className="w-full pl-8 pr-8 py-2 sm:py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:bg-white focus:ring-1 focus:ring-indigo-500"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 p-0.5"
+                aria-label="清空搜索"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Category */}
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 text-xs text-slate-700 py-1.5 px-2 rounded-xl focus:outline-hidden"
+            className="bg-slate-50 border border-slate-200 text-xs text-slate-700 py-2 sm:py-1.5 px-2.5 rounded-xl focus:outline-hidden"
           >
             <option value="all">全部分类</option>
             {categoriesList.map((c) => (
@@ -492,7 +725,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
           <select
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 text-xs text-slate-700 py-1.5 px-2 rounded-xl focus:outline-hidden"
+            className="bg-slate-50 border border-slate-200 text-xs text-slate-700 py-2 sm:py-1.5 px-2.5 rounded-xl focus:outline-hidden"
           >
             <option value="all">全部平台</option>
             {platformsList.map((p) => (
@@ -506,7 +739,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
           <select
             value={frequencyFilter}
             onChange={(e) => setFrequencyFilter(e.target.value)}
-            className="col-span-2 sm:col-span-1 bg-slate-50 border border-slate-200 text-xs text-slate-700 py-1.5 px-2 rounded-xl focus:outline-hidden"
+            className="col-span-2 sm:col-span-1 bg-slate-50 border border-slate-200 text-xs text-slate-700 py-2 sm:py-1.5 px-2.5 rounded-xl focus:outline-hidden"
           >
             <option value="all">全部周期频次</option>
             <option value="daily">每日 (daily)</option>
@@ -533,11 +766,14 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
           <>
             {/* MOBILE CARD VIEW (Optimized for thumb tap and zero horizontal scroll) */}
             <div className="sm:hidden divide-y divide-slate-100">
-              {filteredRules.map((r) => (
+              {filteredRules.map((r) => {
+                const lifecycle = getRuleLifecycleStatus(r, realTodayStr);
+                const isDimmed = lifecycle === 'expired' || lifecycle === 'paused';
+                return (
                 <div
                   key={r.id}
-                  className={`p-3.5 space-y-2 transition-colors ${
-                    !r.active ? 'opacity-60 bg-slate-50/40' : ''
+                  className={`p-3.5 space-y-2.5 transition-colors ${
+                    isDimmed ? 'opacity-70 bg-slate-50/60' : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -634,8 +870,13 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                           {r.frequency === 'once' && '单次'}
                         </span>
                         <span className="text-slate-300">·</span>
-                        <span className="font-mono text-[10px]">
-                          {r.startDate} ~ {r.endDate || '长期'}
+                        <span
+                          className={`font-mono text-[10px] ${
+                            lifecycle === 'expired' ? 'text-rose-600 font-semibold' : ''
+                          }`}
+                        >
+                          {r.startDate} ~ {r.endDate || (r.frequency === 'once' ? '单次' : '长期')}
+                          {lifecycle === 'expired' && ' (已过期)'}
                         </span>
                       </div>
 
@@ -661,25 +902,23 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Actions Row */}
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-50">
-                    <button
-                      type="button"
-                      onClick={() => toggleRuleActive(r)}
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-md transition-colors ${
-                        r.active
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
-                      }`}
-                    >
-                      {r.active ? '生效中' : '已暂停'}
-                    </button>
+                  {/* Actions Row (Thumb-friendly) */}
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100/80 gap-2">
+                    {renderStatusBadge(r, true)}
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCopyModal(r)}
+                        className="px-2.5 py-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg text-xs font-semibold border border-indigo-200 flex items-center gap-1"
+                      >
+                        <Copy className="w-3 h-3" />
+                        复制创建
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(r)}
-                        className="px-2.5 py-1 text-slate-600 hover:text-indigo-600 bg-slate-50 rounded-lg text-xs font-medium border border-slate-200 flex items-center gap-1"
+                        className="px-2.5 py-1.5 text-slate-700 hover:text-indigo-600 bg-slate-50 rounded-lg text-xs font-medium border border-slate-200 flex items-center gap-1"
                       >
                         <Edit2 className="w-3 h-3" />
                         编辑
@@ -687,7 +926,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setDeleteTargetRule(r)}
-                        className="px-2.5 py-1 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-medium border border-rose-200 flex items-center gap-1"
+                        className="px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-medium border border-rose-200 flex items-center gap-1"
                       >
                         <Trash2 className="w-3 h-3" />
                         删除
@@ -695,7 +934,8 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* DESKTOP TABLE VIEW (hidden on mobile) */}
@@ -714,25 +954,18 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredRules.map((r) => (
+                  {filteredRules.map((r) => {
+                    const lifecycle = getRuleLifecycleStatus(r, realTodayStr);
+                    const isDimmed = lifecycle === 'expired' || lifecycle === 'paused';
+                    return (
                     <tr
                       key={r.id}
                       className={`hover:bg-slate-50/70 transition-colors ${
-                        !r.active ? 'opacity-60 bg-slate-50/40' : ''
+                        isDimmed ? 'opacity-70 bg-slate-50/50' : ''
                       }`}
                     >
-                      <td className="py-3 px-4">
-                        <button
-                          type="button"
-                          onClick={() => toggleRuleActive(r)}
-                          className={`text-xs font-semibold px-2 py-0.5 rounded-md transition-colors ${
-                            r.active
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-slate-100 text-slate-500 border border-slate-200'
-                          }`}
-                        >
-                          {r.active ? '生效中' : '已暂停'}
-                        </button>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {renderStatusBadge(r, false)}
                       </td>
                       <td className="py-3 px-4 font-bold text-slate-800">{r.platform}</td>
                       <td className="py-3 px-4">
@@ -824,12 +1057,20 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                           {r.frequency === 'once' && '单次'}
                         </div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                        <span>{r.startDate || '不限'}</span>
-                        <span className="text-slate-400 mx-1">至</span>
-                        <span className={r.endDate ? 'text-slate-700' : 'text-emerald-600 font-semibold'}>
-                          {r.endDate || '长期有效'}
+                      <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                        <span className={lifecycle === 'upcoming' ? 'text-sky-700 font-semibold' : ''}>
+                          {r.startDate || '不限'}
                         </span>
+                        <span className="text-slate-400 mx-1">至</span>
+                        {lifecycle === 'expired' ? (
+                          <span className="text-rose-600 font-semibold">
+                            {r.endDate || r.startDate} (已过期)
+                          </span>
+                        ) : (
+                          <span className={r.endDate ? 'text-slate-700' : 'text-emerald-600 font-semibold'}>
+                            {r.endDate || (r.frequency === 'once' ? '单次生效' : '长期有效')}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-bold tabular-nums text-indigo-700">
                         <div>
@@ -850,8 +1091,17 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                       <td className="py-3 px-4 font-mono text-slate-500 max-w-xs truncate text-[11px]">
                         {r.path || '-'}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCopyModal(r)}
+                            className="px-2 py-1 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors text-[11px] font-semibold flex items-center gap-1"
+                            title="复制创建规则（除日期时间外其余属性自动继承）"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>复制</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(r)}
@@ -871,7 +1121,8 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -938,19 +1189,42 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4">
           <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col animate-in slide-in-from-bottom sm:zoom-in-95">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
-              <h3 className="text-sm font-bold text-slate-800">
-                {editingRule ? '编辑周期任务规则' : '新增周期任务规则'}
-              </h3>
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-800 truncate">
+                  {copySourceRule
+                    ? '复制创建周期任务规则'
+                    : editingRule
+                      ? '编辑周期任务规则'
+                      : '新增周期任务规则'}
+                </h3>
+                {copySourceRule && (
+                  <p className="text-[11px] text-indigo-700 truncate mt-0.5">
+                    继承自「{copySourceRule.name}」· 除时间日期需选定外其余已继承
+                  </p>
+                )}
+              </div>
               <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                onClick={() => {
+                  setCopySourceRule(null);
+                  setIsModalOpen(false);
+                }}
+                className="text-slate-400 hover:text-slate-600 p-2 -mr-1 rounded-lg hover:bg-slate-200/60 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1">
+              {copySourceRule && (
+                <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-900 leading-relaxed flex items-start gap-2">
+                  <Copy className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                  <div>
+                    已继承原规则的平台、名称、收益、优惠封顶、周期限次、路径与备注；请重新选定下方的<strong>起止日期</strong>、<strong>提醒时间</strong>{copySourceRule.frequency !== 'daily' && copySourceRule.frequency !== 'interval' && copySourceRule.frequency !== 'once' ? '及周期触发日期' : ''}。
+                  </div>
+                </div>
+              )}
+
               {/* Platform & Name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <div>
@@ -962,7 +1236,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     value={formPlatform}
                     onChange={(e) => setFormPlatform(e.target.value)}
                     placeholder="请输入平台、App 或人物名称"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
                   />
                 </div>
                 <div>
@@ -972,17 +1246,28 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                     placeholder="例如: 家人农历生日 / 周期打卡任务"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
                   />
                 </div>
               </div>
 
               {/* Start Date & End Date */}
-              <div className="p-3 bg-indigo-50/50 border border-indigo-100 rounded-xl space-y-2">
-                <div className="flex items-center justify-between flex-wrap gap-1">
+              <div
+                className={`p-3 rounded-xl space-y-2 border ${
+                  copySourceRule && (!formStartDate || (hasEndDate && !formEndDate))
+                    ? 'bg-amber-50/70 border-amber-300 ring-1 ring-amber-200'
+                    : 'bg-indigo-50/50 border-indigo-100'
+                }`}
+              >
+                <div className="flex items-center justify-between flex-wrap gap-1.5">
                   <label className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-indigo-600" />
                     任务起止有效日期
+                    {copySourceRule && !formStartDate && (
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500 text-white font-bold">
+                        必选
+                      </span>
+                    )}
                   </label>
                   <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                     <input
@@ -995,14 +1280,68 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                   </label>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                {copySourceRule && (
+                  <div className="text-[11px] text-slate-500 flex items-center justify-between flex-wrap gap-1.5">
+                    <span>
+                      原起止：<span className="font-mono">{copySourceRule.startDate || '-'} ~ {copySourceRule.endDate || '长期'}</span>
+                    </span>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setFormStartDate(realTodayStr)}
+                        className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                      >
+                        今日起
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormStartDate(addDays(realTodayStr, 1))}
+                        className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                      >
+                        明日起
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const d = new Date(`${realTodayStr}T12:00:00`);
+                          const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+                          if (!formStartDate) setFormStartDate(realTodayStr);
+                          setHasEndDate(true);
+                          setFormEndDate(formatDate(lastDay));
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                      >
+                        至本月底
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const d = new Date(`${realTodayStr}T12:00:00`);
+                          const nextMonthEnd = new Date(d.getFullYear(), d.getMonth() + 2, 0);
+                          if (!formStartDate) setFormStartDate(realTodayStr);
+                          setHasEndDate(true);
+                          setFormEndDate(formatDate(nextMonthEnd));
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                      >
+                        至下月底
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-500 mb-1">开始生效日期</span>
+                    <span className="block text-[11px] font-medium text-slate-500 mb-1">
+                      开始生效日期 {copySourceRule && !formStartDate ? '(请选定)' : ''}
+                    </span>
                     <input
                       type="date"
                       value={formStartDate}
                       onChange={(e) => setFormStartDate(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden bg-white"
+                      className={`w-full px-2.5 py-2 sm:py-1.5 border rounded-xl text-xs text-slate-800 focus:outline-hidden bg-white ${
+                        copySourceRule && !formStartDate ? 'border-amber-400' : 'border-slate-300'
+                      }`}
                     />
                   </div>
 
@@ -1016,9 +1355,11 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                       value={formEndDate}
                       onChange={(e) => setFormEndDate(e.target.value)}
                       placeholder={hasEndDate ? 'YYYY-MM-DD' : '长期有效'}
-                      className={`w-full px-2.5 py-1.5 border rounded-xl text-xs focus:outline-hidden ${
+                      className={`w-full px-2.5 py-2 sm:py-1.5 border rounded-xl text-xs focus:outline-hidden ${
                         hasEndDate
-                          ? 'border-slate-300 text-slate-800 bg-white'
+                          ? copySourceRule && !formEndDate
+                            ? 'border-amber-400 text-slate-800 bg-white'
+                            : 'border-slate-300 text-slate-800 bg-white'
                           : 'border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed'
                       }`}
                     />
@@ -1027,13 +1368,13 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
               </div>
 
               {/* Category, Frequency, Priority */}
-              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">分类</label>
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
+                    className="w-full px-2.5 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
                   >
                     <option value="签到">签到</option>
                     <option value="收益任务">收益任务</option>
@@ -1044,11 +1385,24 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                 </div>
 
                 <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">优先级</label>
+                  <select
+                    value={formPriority}
+                    onChange={(e) => setFormPriority(e.target.value as PriorityType)}
+                    className="w-full px-2.5 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
+                  >
+                    <option value="高">高优先级</option>
+                    <option value="中">中等</option>
+                    <option value="低">低</option>
+                  </select>
+                </div>
+
+                <div className="col-span-2 sm:col-span-1">
                   <label className="block text-xs font-semibold text-slate-600 mb-1">周期频次</label>
                   <select
                     value={formFrequency}
                     onChange={(e) => setFormFrequency(e.target.value as FrequencyType)}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
+                    className="w-full px-2.5 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
                   >
                     <option value="daily">每日 (daily)</option>
                     <option value="weekly">每周 (weekly)</option>
@@ -1060,57 +1414,75 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     <option value="once">单次 (once)</option>
                   </select>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">优先级</label>
-                  <select
-                    value={formPriority}
-                    onChange={(e) => setFormPriority(e.target.value as PriorityType)}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
-                  >
-                    <option value="高">高优先级</option>
-                    <option value="中">中等</option>
-                    <option value="低">低</option>
-                  </select>
-                </div>
               </div>
 
               {/* Scheduled Time & Time-Sensitivity Requirement */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
-                <div className="flex items-center justify-between flex-wrap gap-1">
+              <div
+                className={`p-3 rounded-xl space-y-2.5 border ${
+                  copySourceRule && !formTime
+                    ? 'bg-amber-50/70 border-amber-300 ring-1 ring-amber-200'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between flex-wrap gap-1.5">
                   <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-indigo-600" />
                     预设提醒时间与时效要求
+                    {copySourceRule && !formTime && (
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500 text-white font-bold">
+                        必选
+                      </span>
+                    )}
                   </label>
-                  <label className="flex items-center gap-1.5 text-xs text-rose-900 font-bold cursor-pointer bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-200">
+                  <label className="flex items-center gap-1.5 text-xs text-rose-900 font-bold cursor-pointer bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
                     <input
                       type="checkbox"
                       checked={formTimeSensitive}
                       onChange={(e) => setFormTimeSensitive(e.target.checked)}
                       className="rounded border-rose-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
                     />
-                    <span>⏰ 时间敏感任务（置顶优先提醒）</span>
+                    <span>⏰ 时间敏感任务（置顶优先）</span>
                   </label>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                {copySourceRule && (
+                  <div className="text-[11px] text-slate-500 flex items-center justify-between flex-wrap gap-1.5">
+                    <span>
+                      原时间：<span className="font-mono">{copySourceRule.time || '09:00'} ~ {copySourceRule.deadline || '23:59'}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormTime(copySourceRule.time || '09:00');
+                        setFormDeadline(copySourceRule.deadline || '23:59');
+                      }}
+                      className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                    >
+                      沿用原时间 ({copySourceRule.time || '09:00'})
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                   <div>
                     <span className="block text-[11px] font-medium text-slate-600 mb-1">
-                      执行时间点 (默认 09:00)
+                      执行时间点 {copySourceRule && !formTime ? '(请选定)' : '(默认 09:00)'}
                     </span>
                     <input
                       type="time"
                       value={formTime}
                       onChange={(e) => setFormTime(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-hidden bg-white mb-1.5"
+                      className={`w-full px-2.5 py-2 sm:py-1.5 border rounded-xl text-xs font-mono text-slate-800 focus:outline-hidden bg-white mb-1.5 ${
+                        copySourceRule && !formTime ? 'border-amber-400' : 'border-slate-300'
+                      }`}
                     />
-                    <div className="flex gap-1 flex-wrap">
+                    <div className="flex gap-1.5 flex-wrap">
                       {['08:00', '09:00', '10:00', '12:00', '15:00', '20:00'].map((t) => (
                         <button
                           key={t}
                           type="button"
                           onClick={() => setFormTime(t)}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                          className={`px-2 py-1 sm:px-1.5 sm:py-0.5 rounded text-[11px] sm:text-[10px] font-mono border transition-colors ${
                             formTime === t
                               ? 'bg-indigo-600 text-white border-indigo-600 font-bold'
                               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -1130,15 +1502,15 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                       type="time"
                       value={formDeadline}
                       onChange={(e) => setFormDeadline(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-hidden bg-white mb-1.5"
+                      className="w-full px-2.5 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-hidden bg-white mb-1.5"
                     />
-                    <div className="flex gap-1 flex-wrap">
+                    <div className="flex gap-1.5 flex-wrap">
                       {['12:00', '15:00', '19:00', '21:00', '23:59'].map((t) => (
                         <button
                           key={t}
                           type="button"
                           onClick={() => setFormDeadline(t)}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                          className={`px-2 py-1 sm:px-1.5 sm:py-0.5 rounded text-[11px] sm:text-[10px] font-mono border transition-colors ${
                             formDeadline === t
                               ? 'bg-indigo-600 text-white border-indigo-600 font-bold'
                               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -1243,17 +1615,52 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
 
               {/* Weekly Day Selector */}
               {formFrequency === 'weekly' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                    选择每周星期几提醒:
-                  </label>
-                  <div className="flex gap-1">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between flex-wrap gap-1.5">
+                    <label className="block text-xs font-semibold text-slate-600">
+                      选择每周星期几提醒:
+                    </label>
+                    {copySourceRule && (
+                      <div className="flex items-center gap-1.5">
+                        {copySourceRule.weekdays && copySourceRule.weekdays.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormWeekdays([...(copySourceRule.weekdays || [])]);
+                              setCopyWeeklyEverydayConfirmed(false);
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700"
+                          >
+                            沿用原星期 ({copySourceRule.weekdays.map((w) => `周${weekdayLabels[w]}`).join('、')})
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormWeekdays([]);
+                            setCopyWeeklyEverydayConfirmed(true);
+                          }}
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
+                            copyWeeklyEverydayConfirmed && formWeekdays.length === 0
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          每周每天均可触发
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
                     {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                       <button
                         key={d}
                         type="button"
-                        onClick={() => toggleWeekday(d)}
-                        className={`flex-1 py-1 text-xs font-bold rounded-lg border transition-colors ${
+                        onClick={() => {
+                          setCopyWeeklyEverydayConfirmed(false);
+                          toggleWeekday(d);
+                        }}
+                        className={`py-2 sm:py-1 text-xs font-bold rounded-lg border transition-colors ${
                           formWeekdays.includes(d)
                             ? 'bg-indigo-600 text-white border-indigo-600'
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1274,15 +1681,28 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
               {/* Monthly Day Selector (Solar) */}
               {formFrequency === 'monthly' && (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    公历每月哪几天提醒 (逗号隔开，例: 1, 10, 15, 20)
-                  </label>
+                  <div className="flex items-center justify-between flex-wrap gap-1.5">
+                    <label className="block text-xs font-semibold text-slate-600">
+                      公历每月哪几天提醒 (逗号隔开，例: 1, 10, 15, 20)
+                    </label>
+                    {copySourceRule && copySourceRule.monthdays && copySourceRule.monthdays.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setFormMonthdays((copySourceRule.monthdays || []).join(', '))}
+                        className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700"
+                      >
+                        沿用原日期 ({copySourceRule.monthdays.join('、')}日)
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={formMonthdays}
                     onChange={(e) => setFormMonthdays(e.target.value)}
                     placeholder="1, 10, 15"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden"
+                    className={`w-full px-3 py-2 sm:py-1.5 border rounded-xl text-xs text-slate-800 focus:outline-hidden ${
+                      copySourceRule && !formMonthdays.trim() ? 'border-amber-400 bg-amber-50/30' : 'border-slate-300'
+                    }`}
                   />
                   <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
                     <input
@@ -1335,15 +1755,18 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
 
               {/* Gregorian Yearly Month & Day Selector (Solar Birthday / Anniversary) */}
               {formFrequency === 'yearly' && (() => {
-                const effectiveMonths = formSolarMonths.length > 0 ? formSolarMonths : [1];
-                const effectiveDays = formYearlyDays.length > 0 ? formYearlyDays : [1];
+                const effectiveMonths = formSolarMonths.length > 0 ? formSolarMonths : copySourceRule ? [] : [1];
+                const effectiveDays = formYearlyDays.length > 0 ? formYearlyDays : copySourceRule ? [] : [1];
                 const previewBase = formStartDate && formStartDate > currentDate ? formStartDate : currentDate;
-                const nextMatch = getNextGregorianYearlyMatchDate(
-                  previewBase,
-                  effectiveDays,
-                  effectiveMonths,
-                  formYearlyLastDayPolicy
-                );
+                const nextMatch =
+                  effectiveMonths.length > 0 && effectiveDays.length > 0
+                    ? getNextGregorianYearlyMatchDate(
+                        previewBase,
+                        effectiveDays,
+                        effectiveMonths,
+                        formYearlyLastDayPolicy
+                      )
+                    : null;
                 const advNum = Math.max(0, Math.min(90, parseInt(formRemindAdvanceDays, 10) || 0));
                 const remindStart = nextMatch && advNum > 0 ? addDays(nextMatch.solarDate, -advNum) : null;
 
@@ -1354,7 +1777,31 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                         <Calendar className="w-3.5 h-3.5 text-rose-600" />
                         公历年度日期设定（生日 / 纪念日 / 年费）
                       </label>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {copySourceRule && copySourceRule.frequency === 'yearly' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormSolarMonths(
+                                copySourceRule.solarMonths?.length
+                                  ? [...copySourceRule.solarMonths]
+                                  : copySourceRule.yearMonth
+                                    ? [copySourceRule.yearMonth]
+                                    : [1]
+                              );
+                              setFormYearlyDays(
+                                copySourceRule.monthdays?.length
+                                  ? [...copySourceRule.monthdays]
+                                  : copySourceRule.yearDay
+                                    ? [copySourceRule.yearDay]
+                                    : [1]
+                              );
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-white border border-rose-200 text-[10px] font-semibold text-rose-700"
+                          >
+                            沿用原月日
+                          </button>
+                        )}
                         <span className="text-[10px] text-rose-700 font-medium">快速选月日:</span>
                         <input
                           type="date"
@@ -1366,7 +1813,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                             if (m >= 1 && m <= 12) setFormSolarMonths([m]);
                             if (d >= 1 && d <= 31) setFormYearlyDays([d]);
                           }}
-                          className="px-2 py-0.5 bg-white border border-rose-200 rounded-lg text-[11px] text-slate-700 focus:outline-hidden"
+                          className="px-2 py-1 bg-white border border-rose-200 rounded-lg text-[11px] text-slate-700 focus:outline-hidden"
                         />
                       </div>
                     </div>
@@ -1378,10 +1825,12 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                           1. 选择公历月份（支持单选或多选）：
                         </span>
                         <span className="text-[10px] text-rose-700 font-medium">
-                          已选：{effectiveMonths.map((m) => `${m}月`).join('、')}
+                          {effectiveMonths.length > 0
+                            ? `已选：${effectiveMonths.map((m) => `${m}月`).join('、')}`
+                            : '未选'}
                         </span>
                       </div>
-                      <div className="grid grid-cols-4 sm:grid-cols-6 gap-1">
+                      <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 sm:gap-1">
                         {Array.from({ length: 12 }, (_, idx) => idx + 1).map((monthNum) => {
                           const isSelected = effectiveMonths.includes(monthNum);
                           return (
@@ -1390,14 +1839,15 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                               type="button"
                               onClick={() => {
                                 setFormSolarMonths((prev) => {
-                                  const base = prev.length > 0 ? prev : [1];
-                                  if (base.includes(monthNum)) {
-                                    return base.length > 1 ? base.filter((x) => x !== monthNum) : base;
+                                  if (prev.includes(monthNum)) {
+                                    return prev.length > 1 || copySourceRule
+                                      ? prev.filter((x) => x !== monthNum)
+                                      : prev;
                                   }
-                                  return [...base, monthNum].sort((a, b) => a - b);
+                                  return [...prev, monthNum].sort((a, b) => a - b);
                                 });
                               }}
-                              className={`py-1 text-[11px] font-medium rounded-lg border transition-colors ${
+                              className={`py-1.5 sm:py-1 text-[11px] font-medium rounded-lg border transition-colors ${
                                 isSelected
                                   ? 'bg-rose-600 text-white border-rose-600 font-bold shadow-2xs'
                                   : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50'
@@ -1415,7 +1865,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                       <span className="block text-[11px] font-semibold text-rose-900">
                         2. 选择公历日期（如生日 20日）：
                       </span>
-                      <div className="grid grid-cols-7 sm:grid-cols-11 gap-1">
+                      <div className="grid grid-cols-6 sm:grid-cols-11 gap-1">
                         {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
                           const isSelected = effectiveDays.includes(d);
                           return (
@@ -1424,14 +1874,15 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                               type="button"
                               onClick={() => {
                                 setFormYearlyDays((prev) => {
-                                  const base = prev.length > 0 ? prev : [1];
-                                  if (base.includes(d)) {
-                                    return base.length > 1 ? base.filter((x) => x !== d) : base;
+                                  if (prev.includes(d)) {
+                                    return prev.length > 1 || copySourceRule
+                                      ? prev.filter((x) => x !== d)
+                                      : prev;
                                   }
-                                  return [...base, d].sort((a, b) => a - b);
+                                  return [...prev, d].sort((a, b) => a - b);
                                 });
                               }}
-                              className={`py-1 text-[10px] font-medium rounded-lg border transition-colors ${
+                              className={`py-1.5 sm:py-1 text-[11px] sm:text-[10px] font-medium rounded-lg border transition-colors ${
                                 isSelected
                                   ? 'bg-rose-600 text-white border-rose-600 font-bold shadow-2xs'
                                   : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50'
@@ -1481,16 +1932,27 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
 
               {/* Lunar Day & Month Selector (Supports Yearly Birthday/Anniversary & Monthly Recurring) */}
               {formFrequency === 'lunar' && (() => {
-                const effectiveMonths = formLunarMode === 'yearly' ? (formLunarMonths.length > 0 ? formLunarMonths : [1]) : [];
-                const effectiveDays = formLunarMonthdays.length > 0 ? formLunarMonthdays : [1];
+                const effectiveMonths =
+                  formLunarMode === 'yearly'
+                    ? formLunarMonths.length > 0
+                      ? formLunarMonths
+                      : copySourceRule
+                        ? []
+                        : [1]
+                    : [];
+                const effectiveDays =
+                  formLunarMonthdays.length > 0 ? formLunarMonthdays : copySourceRule ? [] : [1];
                 const previewBase = formStartDate && formStartDate > currentDate ? formStartDate : currentDate;
-                const nextMatch = getNextLunarMatchDate(
-                  previewBase,
-                  effectiveDays,
-                  effectiveMonths,
-                  formLunarIncludeLeap,
-                  formLunarLastDayPolicy
-                );
+                const nextMatch =
+                  effectiveDays.length > 0 && (formLunarMode === 'monthly' || effectiveMonths.length > 0)
+                    ? getNextLunarMatchDate(
+                        previewBase,
+                        effectiveDays,
+                        effectiveMonths,
+                        formLunarIncludeLeap,
+                        formLunarLastDayPolicy
+                      )
+                    : null;
                 const advNum = Math.max(0, Math.min(90, parseInt(formRemindAdvanceDays, 10) || 0));
                 const remindStart = nextMatch && advNum > 0 ? addDays(nextMatch.solarDate, -advNum) : null;
 
@@ -1502,37 +1964,55 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                         农历日期设定 (中国传统阴历)
                       </label>
 
-                      {/* Mode Toggle: Yearly Month+Day vs Monthly Day */}
-                      <div className="flex items-center bg-white p-0.5 rounded-lg border border-amber-200">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormLunarMode('yearly');
-                            if (formLunarMonths.length === 0) setFormLunarMonths([1]);
-                            if (formLunarMonthdays.length > 1) setFormLunarMonthdays([formLunarMonthdays[0]]);
-                          }}
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors ${
-                            formLunarMode === 'yearly'
-                              ? 'bg-amber-600 text-white shadow-2xs'
-                              : 'text-slate-600 hover:bg-amber-50'
-                          }`}
-                        >
-                          每年某月某日（生日/周年）
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormLunarMode('monthly');
-                            setFormLunarMonths([]);
-                          }}
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors ${
-                            formLunarMode === 'monthly'
-                              ? 'bg-amber-600 text-white shadow-2xs'
-                              : 'text-slate-600 hover:bg-amber-50'
-                          }`}
-                        >
-                          每月固定日
-                        </button>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {copySourceRule && copySourceRule.frequency === 'lunar' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const isY = !!(copySourceRule.lunarMonths && copySourceRule.lunarMonths.length > 0);
+                              setFormLunarMode(isY ? 'yearly' : 'monthly');
+                              setFormLunarMonths(copySourceRule.lunarMonths ? [...copySourceRule.lunarMonths] : []);
+                              setFormLunarMonthdays(
+                                copySourceRule.lunarMonthdays?.length ? [...copySourceRule.lunarMonthdays] : [1]
+                              );
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[10px] font-semibold text-amber-800"
+                          >
+                            沿用原农历日期
+                          </button>
+                        )}
+                        {/* Mode Toggle: Yearly Month+Day vs Monthly Day */}
+                        <div className="flex items-center bg-white p-0.5 rounded-lg border border-amber-200">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormLunarMode('yearly');
+                              if (!copySourceRule && formLunarMonths.length === 0) setFormLunarMonths([1]);
+                              if (formLunarMonthdays.length > 1) setFormLunarMonthdays([formLunarMonthdays[0]]);
+                            }}
+                            className={`px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-semibold transition-colors ${
+                              formLunarMode === 'yearly'
+                                ? 'bg-amber-600 text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-amber-50'
+                            }`}
+                          >
+                            每年某月某日
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormLunarMode('monthly');
+                              setFormLunarMonths([]);
+                            }}
+                            className={`px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-semibold transition-colors ${
+                              formLunarMode === 'monthly'
+                                ? 'bg-amber-600 text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-amber-50'
+                            }`}
+                          >
+                            每月固定日
+                          </button>
+                        </div>
                       </div>
                     </div>
 
@@ -1544,10 +2024,12 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                             1. 选择农历月份（支持单选或多选）：
                           </span>
                           <span className="text-[10px] text-amber-700 font-medium">
-                            已选：{effectiveMonths.map((m) => LUNAR_MONTH_NAMES[m - 1]).join('、')}
+                            {effectiveMonths.length > 0
+                              ? `已选：${effectiveMonths.map((m) => LUNAR_MONTH_NAMES[m - 1]).join('、')}`
+                              : '未选'}
                           </span>
                         </div>
-                        <div className="grid grid-cols-4 sm:grid-cols-6 gap-1">
+                        <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 sm:gap-1">
                           {LUNAR_MONTH_NAMES.map((label, idx) => {
                             const monthNum = idx + 1;
                             const isSelected = effectiveMonths.includes(monthNum);
@@ -1557,14 +2039,15 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setFormLunarMonths((prev) => {
-                                    const base = prev.length > 0 ? prev : [1];
-                                    if (base.includes(monthNum)) {
-                                      return base.length > 1 ? base.filter((x) => x !== monthNum) : base;
+                                    if (prev.includes(monthNum)) {
+                                      return prev.length > 1 || copySourceRule
+                                        ? prev.filter((x) => x !== monthNum)
+                                        : prev;
                                     }
-                                    return [...base, monthNum].sort((a, b) => a - b);
+                                    return [...prev, monthNum].sort((a, b) => a - b);
                                   });
                                 }}
-                                className={`py-1 text-[11px] font-medium rounded-lg border transition-colors ${
+                                className={`py-1.5 sm:py-1 text-[11px] font-medium rounded-lg border transition-colors ${
                                   isSelected
                                     ? 'bg-amber-600 text-white border-amber-600 font-bold shadow-2xs'
                                     : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50'
@@ -1604,7 +2087,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                           </div>
                         )}
                       </div>
-                      <div className="grid grid-cols-6 sm:grid-cols-10 gap-1">
+                      <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 sm:gap-1">
                         {Array.from({ length: 30 }, (_, i) => i + 1).map((d) => {
                           const isSelected = formLunarMonthdays.includes(d);
                           const dayLabel = LUNAR_DAY_NAMES[d - 1] || `${d}日`;
@@ -1615,12 +2098,14 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                               onClick={() => {
                                 setFormLunarMonthdays((prev) => {
                                   if (prev.includes(d)) {
-                                    return prev.length > 1 ? prev.filter((x) => x !== d) : prev;
+                                    return prev.length > 1 || copySourceRule
+                                      ? prev.filter((x) => x !== d)
+                                      : prev;
                                   }
                                   return [...prev, d].sort((a, b) => a - b);
                                 });
                               }}
-                              className={`py-1 text-[10px] font-medium rounded-lg border transition-colors ${
+                              className={`py-1.5 sm:py-1 text-[11px] sm:text-[10px] font-medium rounded-lg border transition-colors ${
                                 isSelected
                                   ? 'bg-amber-600 text-white border-amber-600 font-bold shadow-2xs'
                                   : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50'
@@ -1680,12 +2165,24 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
               {/* 24 Solar Terms Selector */}
               {formFrequency === 'solar' && (
                 <div className="p-3 bg-purple-50/60 border border-purple-200 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-1.5">
                     <label className="text-xs font-bold text-purple-900 flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5 text-purple-600" />
                       中国二十四节气范围选择
                     </label>
-                    <div className="flex gap-1.5 text-[11px]">
+                    <div className="flex items-center gap-2 text-[11px] flex-wrap">
+                      {copySourceRule &&
+                        copySourceRule.frequency === 'solar' &&
+                        copySourceRule.solarTerms &&
+                        copySourceRule.solarTerms.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setFormSolarTerms([...(copySourceRule.solarTerms || [])])}
+                            className="px-2 py-0.5 rounded-md bg-white border border-purple-300 text-[10px] font-semibold text-purple-700"
+                          >
+                            沿用原节气
+                          </button>
+                        )}
                       <button
                         type="button"
                         onClick={() => setFormSolarTerms([...ALL_SOLAR_TERMS])}
@@ -1717,7 +2214,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                               prev.includes(term) ? prev.filter((t) => t !== term) : [...prev, term]
                             );
                           }}
-                          className={`py-1 text-xs rounded-lg border transition-colors font-medium ${
+                          className={`py-1.5 sm:py-1 text-xs rounded-lg border transition-colors font-medium ${
                             isSelected
                               ? 'bg-purple-600 text-white border-purple-600 font-bold shadow-2xs'
                               : 'bg-white text-slate-700 border-slate-200 hover:bg-purple-50'
@@ -1790,11 +2287,12 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     <label className="block text-xs font-semibold text-slate-700 mb-1">预期单次收益/优惠</label>
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="any"
                       min="0"
                       value={formAmount}
                       onChange={(e) => setFormAmount(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-bold tabular-nums text-slate-800 focus:outline-hidden"
+                      className="w-full px-3 py-2 sm:py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-bold tabular-nums text-slate-800 focus:outline-hidden"
                     />
                   </div>
                   <div>
@@ -1803,12 +2301,13 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     </label>
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="any"
                       min="0"
                       value={formSingleCapAmount}
                       onChange={(e) => setFormSingleCapAmount(e.target.value)}
                       placeholder="留空表示不限"
-                      className="w-full px-3 py-1.5 bg-white border border-teal-300 rounded-xl text-xs font-bold tabular-nums text-teal-900 focus:outline-hidden"
+                      className="w-full px-3 py-2 sm:py-1.5 bg-white border border-teal-300 rounded-xl text-xs font-bold tabular-nums text-teal-900 focus:outline-hidden"
                     />
                   </div>
                   <div className="col-span-2 sm:col-span-1">
@@ -1816,7 +2315,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                     <select
                       value={formCurrency}
                       onChange={(e) => setFormCurrency(e.target.value as CurrencyType)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs text-slate-700 focus:outline-hidden bg-white"
                     >
                       <option value="CNY">CNY (元人民币)</option>
                       <option value="points">points (积分/积点)</option>
@@ -1842,7 +2341,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                         onChange={(e) =>
                           setFormPeriodCapScope(e.target.value as 'week' | 'month' | 'solarTerm' | 'total')
                         }
-                        className="px-2 py-1 bg-white border border-teal-300 rounded-lg text-xs font-semibold text-teal-900 focus:outline-hidden"
+                        className="px-2 py-1.5 sm:py-1 bg-white border border-teal-300 rounded-lg text-xs font-semibold text-teal-900 focus:outline-hidden"
                       >
                         <option value="month">每个自然月封顶</option>
                         <option value="week">每个自然周封顶</option>
@@ -1852,12 +2351,13 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                       <span className="text-xs text-teal-800">最高累计</span>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         min="0"
                         value={formPeriodCapAmount}
                         onChange={(e) => setFormPeriodCapAmount(e.target.value)}
                         placeholder="例: 50"
-                        className="w-24 px-2.5 py-1 bg-white border border-teal-300 rounded-lg text-xs font-bold tabular-nums text-teal-900 focus:outline-hidden"
+                        className="w-24 px-2.5 py-1.5 sm:py-1 bg-white border border-teal-300 rounded-lg text-xs font-bold tabular-nums text-teal-900 focus:outline-hidden"
                       />
                       <span className="text-xs text-teal-800 font-medium">
                         {formCurrency === 'CNY' ? '元' : formCurrency === 'points' ? '积分' : '单位'}
@@ -1877,7 +2377,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                   value={formPath}
                   onChange={(e) => setFormPath(e.target.value)}
                   placeholder="例如: 首页 -> 任务中心（选填）"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-hidden"
+                  className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-hidden"
                 />
               </div>
 
@@ -1889,7 +2389,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                   value={formNotes}
                   onChange={(e) => setFormNotes(e.target.value)}
                   placeholder="例如: 生日祝福/礼物准备、活动细则说明等（选填）"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden resize-none"
+                  className="w-full px-3 py-2 sm:py-1.5 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden resize-none"
                 />
               </div>
 
@@ -1902,20 +2402,23 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
               )}
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 shrink-0">
+            <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2.5 shrink-0 safe-bottom">
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-4 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600"
+                onClick={() => {
+                  setCopySourceRule(null);
+                  setIsModalOpen(false);
+                }}
+                className="px-4 py-2.5 sm:py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 bg-white"
               >
                 取消
               </button>
               <button
                 type="button"
                 onClick={handleSaveRule}
-                className="px-5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                className="flex-1 sm:flex-initial px-5 py-2.5 sm:py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shadow-xs"
               >
-                保存规则
+                {copySourceRule ? '确认复制创建规则' : '保存规则'}
               </button>
             </div>
           </div>

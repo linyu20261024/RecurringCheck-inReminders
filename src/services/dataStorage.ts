@@ -959,3 +959,33 @@ export function skipFutureMonthlyLimitRecords(
   return skipFutureLimitRecords(data, ruleId, completedDate, completedTargetDate);
 }
 
+export type RuleLifecycleStatus = 'active' | 'expired' | 'upcoming' | 'paused';
+
+/**
+ * Determine true rule status against a reference date (defaults to today):
+ * - 'expired': endDate < refDate, OR 'once' rule whose startDate < refDate
+ * - 'paused': manually disabled (active === false) while not time-expired
+ * - 'upcoming': active === true and startDate > refDate
+ * - 'active': currently within effective date window and enabled
+ */
+export function getRuleLifecycleStatus(rule: TaskRule, referenceDate?: string): RuleLifecycleStatus {
+  const today = referenceDate || getTodayString();
+  const cleanEnd = rule.endDate?.trim() || '';
+  const cleanStart = rule.startDate?.trim() || '';
+
+  if (cleanEnd && cleanEnd < today) {
+    return 'expired';
+  }
+  if (rule.frequency === 'once' && cleanStart && cleanStart < today) {
+    return 'expired';
+  }
+  if (!rule.active) {
+    return 'paused';
+  }
+  if (cleanStart && cleanStart > today) {
+    return 'upcoming';
+  }
+  return 'active';
+}
+
+

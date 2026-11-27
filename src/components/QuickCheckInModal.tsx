@@ -197,6 +197,7 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4">
       <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200 animate-in slide-in-from-bottom sm:zoom-in-95 duration-150 max-h-[92vh] flex flex-col">
+        <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2 sm:hidden shrink-0" />
         {/* Header */}
         <div className="px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div>
@@ -430,11 +431,12 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
                 <div className="relative">
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="any"
                     value={actualInput}
                     onChange={(e) => setActualInput(e.target.value)}
                     placeholder="未填默认为 0"
-                    className={`w-full pl-3 pr-14 py-2 border rounded-xl text-sm font-semibold tabular-nums focus:outline-hidden focus:ring-2 ${
+                    className={`w-full pl-3 pr-14 py-2.5 sm:py-2 border rounded-xl text-sm font-semibold tabular-nums focus:outline-hidden focus:ring-2 ${
                       exceedsSingleCap || exceedsPeriodCap
                         ? 'border-amber-400 focus:ring-amber-500 focus:border-amber-500 bg-amber-50/30'
                         : 'border-slate-300 focus:ring-indigo-500 focus:border-indigo-500'
@@ -515,18 +517,18 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 sm:py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-5 py-3 sm:py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0 safe-bottom">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+            className="px-4 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors"
           >
             取消
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className={`px-5 py-2 rounded-xl text-white text-xs font-semibold shadow-xs hover:shadow-sm transition-all ${
+            className={`flex-1 sm:flex-none px-5 py-2.5 sm:py-2 rounded-xl text-white text-xs font-semibold shadow-xs hover:shadow-sm transition-all ${
               status === 'pending' && record.status !== 'pending'
                 ? 'bg-sky-600 hover:bg-sky-700'
                 : 'bg-indigo-600 hover:bg-indigo-700'

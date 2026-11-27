@@ -112,24 +112,25 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4">
+      <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 animate-in slide-in-from-bottom sm:zoom-in-95 duration-150 max-h-[92vh] flex flex-col">
+        <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2 sm:hidden shrink-0" />
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div className="px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-2">
             <FolderOpen className="w-5 h-5 text-indigo-600" />
             <h3 className="text-sm font-bold text-slate-800">数据导入与备份管理</h3>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-200/60"
+            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-200/60"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
           {/* Status Message */}
           {statusMsg && (
             <div
@@ -190,13 +191,13 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
         </div>
 
         {/* Footer with Export & Clear Buttons */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0 safe-bottom">
           <div className="flex items-center gap-2 flex-wrap">
             {(currentData.rules.length > 0 || currentData.records.length > 0) && (
               <button
                 type="button"
                 onClick={handleExport}
-                className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition-colors"
+                className="px-3.5 py-2 sm:py-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 导出备份 JSON
@@ -205,19 +206,19 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
 
             {(currentData.rules.length > 0 || currentData.records.length > 0) && (
               confirmClear ? (
-                <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
+                <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-xl">
                   <span className="text-[11px] font-semibold text-rose-700">确认清空全部?</span>
                   <button
                     type="button"
                     onClick={handleConfirmClearData}
-                    className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold"
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold"
                   >
                     确定清空
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmClear(false)}
-                    className="px-1.5 py-0.5 rounded-lg text-[11px] text-slate-600 hover:bg-white"
+                    className="px-2 py-1 rounded-lg text-[11px] text-slate-600 hover:bg-white"
                   >
                     取消
                   </button>
@@ -226,7 +227,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmClear(true)}
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-1 transition-colors"
+                  className="px-2.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-1 transition-colors"
                   title="清空当前所有本地数据"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -242,7 +243,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               setConfirmClear(false);
               onClose();
             }}
-            className="px-4 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition-colors"
+            className="px-4 py-2 sm:py-1.5 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition-colors"
           >
             完成
           </button>

@@ -310,8 +310,8 @@ export default function App() {
         currentDate={currentDate}
       />
 
-      {/* Main Content Area: dense padding on mobile for maximum viewport efficiency */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-6">
+      {/* Main Content Area: dense padding on mobile + bottom clearance for mobile tab bar */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-6 pb-20 sm:pb-6">
         {hasData || activeTab === 'rules' ? (
           <>
             {hasData && activeTab === 'tasks' && (
@@ -344,7 +344,7 @@ export default function App() {
           </>
         ) : (
           /* Empty Initial State: Clear prompt to import user's data or start fresh */
-          <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-12 text-center max-w-lg mx-auto my-12 shadow-xs">
+          <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-7 sm:p-12 text-center max-w-lg mx-auto my-6 sm:my-12 shadow-xs">
             <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
               <FolderOpen className="w-8 h-8" />
             </div>
@@ -356,7 +356,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsImportExportOpen(true)}
-                className="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-colors"
+                className="w-full sm:w-auto px-5 py-3 sm:py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-colors"
               >
                 <FolderOpen className="w-4 h-4" />
                 导入我的备份数据
@@ -365,7 +365,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('rules')}
-                className="w-full sm:w-auto px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="w-full sm:w-auto px-5 py-3 sm:py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 手动创建周期规则
@@ -375,8 +375,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200/80 bg-white py-4 text-center text-xs text-slate-400">
+      {/* Footer (hidden on mobile because mobile uses bottom nav + top action pills) */}
+      <footer className="hidden sm:block border-t border-slate-200/80 bg-white py-4 text-center text-xs text-slate-400">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>周期任务与收益提醒助手 · 纯现金收益大屏与周期任务管理</span>
           <div className="flex items-center gap-4">

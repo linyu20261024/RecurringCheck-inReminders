@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  X,
 } from 'lucide-react';
 
 interface AnalyticsViewProps {
@@ -445,18 +446,18 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Search & Filter Workbench Bar (按月按平台检索累计现金收益) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+      <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3.5 sm:space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
           <div>
             <div className="flex items-center gap-2">
               <Coins className="w-5 h-5 text-indigo-600" />
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 累计实现现金收益与收益检索
               </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
               支持按月份、按平台及关键词多维检索实际入账现金，报表仅统计纯人民币收益
             </p>
           </div>
@@ -474,10 +475,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
         </div>
 
         {/* Filter Controls Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
           {/* Month Selector */}
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
+            <label className="block text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5 text-indigo-600" />
               统计月份
             </label>
@@ -488,7 +489,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                 setSelectedMonth(val);
                 if (val !== 'all') setTimeRange('all');
               }}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 py-2.5 sm:py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white"
             >
               <option value="all">全周期 (全部历史月份)</option>
               {availableMonths.map((m) => (
@@ -501,14 +502,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
 
           {/* Platform Selector */}
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
+            <label className="block text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1">
               <Layers className="w-3.5 h-3.5 text-indigo-600" />
               所属平台 / App
             </label>
             <select
               value={selectedPlatform}
               onChange={(e) => setSelectedPlatform(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 py-2.5 sm:py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white"
             >
               <option value="all">全平台 (共 {availablePlatforms.length} 个 App)</option>
               {availablePlatforms.map((p) => (
@@ -521,7 +522,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
 
           {/* Keyword Search */}
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
+            <label className="block text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1">
               <Search className="w-3.5 h-3.5 text-indigo-600" />
               关键字检索 (任务/日期/备注)
             </label>
@@ -531,9 +532,19 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                 value={searchTableQuery}
                 onChange={(e) => setSearchTableQuery(e.target.value)}
                 placeholder="例: 每日签到、生日、还款..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 py-2 pl-8 pr-3 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 py-2.5 sm:py-2 pl-8 pr-8 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white"
               />
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-3 sm:top-2.5 text-slate-400" />
+              {searchTableQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTableQuery('')}
+                  className="absolute right-2.5 top-2.5 sm:top-2 p-0.5 text-slate-400 hover:text-slate-600"
+                  aria-label="清空搜索"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -541,8 +552,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
         {/* Filter Summary Badge */}
         {isFiltered && (
           <div className="p-2.5 bg-indigo-50/70 border border-indigo-100 rounded-xl text-xs text-indigo-900 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">当前生效检索:</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-semibold">当前检索:</span>
               <span className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-800 font-medium">
                 月份: {selectedMonth === 'all' ? '全部' : `${selectedMonth.replace('-', '年')}月`}
               </span>
@@ -562,92 +573,92 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
         )}
       </div>
 
-      {/* KPI Cards Grid (Strict CNY Cash Yield Only) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI Cards Grid (2x2 compact on phones, 4 cols on desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Total Filtered Cash Yield */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs relative overflow-hidden">
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-50/60 rounded-full blur-2xl -mr-6 -mt-6 pointer-events-none" />
-          <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold">
-              {isFiltered ? '筛选范围内现金收益' : '累计实现现金收益'}
+          <div className="flex items-center justify-between text-slate-500 mb-1.5 sm:mb-2 gap-1">
+            <span className="text-[11px] sm:text-xs font-semibold truncate">
+              {isFiltered ? '筛选现金收益' : '累计现金收益'}
             </span>
-            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
-              <Coins className="w-4 h-4" />
+            <div className="p-1.5 sm:p-2 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
+              <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 tabular-nums">
+          <div className="text-lg sm:text-2xl font-black text-slate-900 tabular-nums truncate">
             ¥{kpis.totalCny.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between gap-2">
+          <div className="mt-1.5 sm:mt-2 text-[10px] sm:text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2">
             <span>预期: ¥{kpis.expectedCny.toFixed(2)}</span>
             <span className="text-indigo-600 font-semibold tabular-nums">
               {kpis.positiveCnyCount} 笔入账
               {kpis.doneCnyCount > kpis.positiveCnyCount && (
-                <span className="text-slate-400 font-normal"> / 含¥0共{kpis.doneCnyCount}次</span>
+                <span className="text-slate-400 font-normal hidden sm:inline"> / 含¥0共{kpis.doneCnyCount}次</span>
               )}
             </span>
           </div>
         </div>
 
         {/* Daily Average Cash in Filtered Range */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold">区间日均现金收益</span>
-            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
-              <TrendingUp className="w-4 h-4" />
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 mb-1.5 sm:mb-2 gap-1">
+            <span className="text-[11px] sm:text-xs font-semibold truncate">区间日均收益</span>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
+              <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-emerald-600 tabular-nums">
+          <div className="text-lg sm:text-2xl font-black text-emerald-600 tabular-nums truncate">
             ¥{kpis.avgDailyCny.toFixed(2)}
-            <span className="text-xs font-normal text-slate-400 ml-1">/天</span>
+            <span className="text-[10px] sm:text-xs font-normal text-slate-400 ml-0.5 sm:ml-1">/天</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500">
-            涵盖 <span className="font-semibold text-slate-800">{kpis.activeDaysCount}</span> 个有收益记录日
+          <div className="mt-1.5 sm:mt-2 text-[10px] sm:text-xs text-slate-500">
+            涵盖 <span className="font-semibold text-slate-800">{kpis.activeDaysCount}</span> 个入账日
           </div>
         </div>
 
         {/* Highest Single Day Cash Record */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold">单日最高现金纪录</span>
-            <div className="p-2 rounded-xl bg-amber-50 text-amber-600">
-              <Sparkles className="w-4 h-4" />
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs relative overflow-hidden">
+          <div className="flex items-center justify-between text-slate-500 mb-1.5 sm:mb-2 gap-1">
+            <span className="text-[11px] sm:text-xs font-semibold truncate">单日最高纪录</span>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-amber-50 text-amber-600 shrink-0">
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-amber-600 tabular-nums">
+          <div className="text-lg sm:text-2xl font-black text-amber-600 tabular-nums truncate">
             ¥{kpis.maxDayAmount.toFixed(2)}
           </div>
-          <div className="mt-2 text-xs text-slate-500">
-            峰值日期: <span className="font-mono text-slate-700 font-medium">{kpis.bestDay}</span>
+          <div className="mt-1.5 sm:mt-2 text-[10px] sm:text-xs text-slate-500 truncate">
+            峰值: <span className="font-mono text-slate-700 font-medium">{kpis.bestDay}</span>
           </div>
         </div>
 
         {/* Execution Completion Rate */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold">排期执行完成率</span>
-            <div className="p-2 rounded-xl bg-sky-50 text-sky-600">
-              <CheckCircle2 className="w-4 h-4" />
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 mb-1.5 sm:mb-2 gap-1">
+            <span className="text-[11px] sm:text-xs font-semibold truncate">排期完成率</span>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-sky-50 text-sky-600 shrink-0">
+              <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="flex items-baseline gap-2">
-            <div className="text-2xl font-black text-slate-900 tabular-nums">{kpis.overallRate}%</div>
-            <span className="text-xs text-slate-500 tabular-nums">
-              (已执行 {kpis.totalDone} / 待执行 {kpis.totalPending})
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            <div className="text-lg sm:text-2xl font-black text-slate-900 tabular-nums">{kpis.overallRate}%</div>
+            <span className="text-[10px] sm:text-xs text-slate-500 tabular-nums">
+              已做 {kpis.totalDone} / 待 {kpis.totalPending}
             </span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between">
-            <span>总排出: {kpis.totalScheduled} 项</span>
+          <div className="mt-1.5 sm:mt-2 text-[10px] sm:text-xs text-slate-500 flex items-center justify-between gap-1">
+            <span>总 {kpis.totalScheduled} 项</span>
             <span className="text-emerald-700 font-semibold" title="截至今日到期任务的打卡执行比例">
-              截至今日已达: {kpis.dueRate}%
+              今日达 {kpis.dueRate}%
             </span>
           </div>
         </div>
       </div>
 
       {/* Main Interactive Yield & Trend Chart */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-slate-100">
           <div>
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-indigo-600" />
@@ -657,10 +668,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                 {selectedMonth !== 'all' && `（${selectedMonth.replace('-', '年')}月）`}
               </h3>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
-              <span>柱状图为每日实际现金入账 (¥)，折线为累计现金递增曲线</span>
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+              <span>柱状图每日现金、折线累计走势（点击柱条查看详情）</span>
               {rangeLabel && (
-                <span className="font-mono text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md text-[11px] font-medium border border-indigo-100">
+                <span className="font-mono text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-medium border border-indigo-100">
                   {timeRange === '7d' ? '近7天: ' : timeRange === '14d' ? '近14天: ' : timeRange === '30d' ? '近30天: ' : '全周期: '}
                   {rangeLabel}
                 </span>
@@ -668,15 +679,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
             </p>
           </div>
 
-          {/* Time range selector buttons - ALWAYS visible and interactive */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-medium shrink-0">
+          {/* Time range selector buttons - Full width evenly distributed on mobile */}
+          <div className="grid grid-cols-4 sm:flex items-center bg-slate-100 p-1 rounded-xl text-xs font-medium shrink-0 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => {
                 setTimeRange('7d');
+                setHoveredBarIndex(null);
                 if (selectedMonth !== 'all') setSelectedMonth('all');
               }}
-              className={`px-2.5 py-1 rounded-lg transition-colors ${
+              className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg transition-colors text-center ${
                 timeRange === '7d' ? 'bg-white text-indigo-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-800'
               }`}
             >
@@ -686,9 +698,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
               type="button"
               onClick={() => {
                 setTimeRange('14d');
+                setHoveredBarIndex(null);
                 if (selectedMonth !== 'all') setSelectedMonth('all');
               }}
-              className={`px-2.5 py-1 rounded-lg transition-colors ${
+              className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg transition-colors text-center ${
                 timeRange === '14d' ? 'bg-white text-indigo-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-800'
               }`}
             >
@@ -698,9 +711,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
               type="button"
               onClick={() => {
                 setTimeRange('30d');
+                setHoveredBarIndex(null);
                 if (selectedMonth !== 'all') setSelectedMonth('all');
               }}
-              className={`px-2.5 py-1 rounded-lg transition-colors ${
+              className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg transition-colors text-center ${
                 timeRange === '30d' ? 'bg-white text-indigo-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-800'
               }`}
             >
@@ -708,8 +722,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
             </button>
             <button
               type="button"
-              onClick={() => setTimeRange('all')}
-              className={`px-2.5 py-1 rounded-lg transition-colors ${
+              onClick={() => {
+                setTimeRange('all');
+                setHoveredBarIndex(null);
+              }}
+              className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg transition-colors text-center ${
                 timeRange === 'all' ? 'bg-white text-indigo-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-800'
               }`}
             >
@@ -780,6 +797,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                       key={d.date}
                       onMouseEnter={() => setHoveredBarIndex(index)}
                       onMouseLeave={() => setHoveredBarIndex(null)}
+                      onClick={() => setHoveredBarIndex((prev) => (prev === index ? null : index))}
                       className="cursor-pointer"
                     >
                       {/* Transparent column hit area for smooth hovering */}
@@ -860,42 +878,45 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
               </svg>
             )}
 
-            {/* Hover Tooltip */}
-            {hoveredBarIndex !== null && dailyStats[hoveredBarIndex] && (
-              <div
-                className="absolute z-20 pointer-events-none bg-slate-900 text-white rounded-xl shadow-lg p-3 text-xs -top-2 transform -translate-x-1/2 border border-slate-700 animate-in fade-in zoom-in-95"
-                style={{
-                  left: `${(
-                    (50 +
-                      (dailyStats.length === 1
-                        ? 365
-                        : (hoveredBarIndex / (dailyStats.length - 1)) * 730)) /
-                    800
-                  ) * 100}%`,
-                }}
-              >
-                <div className="font-bold text-slate-200 border-b border-slate-700 pb-1 mb-1.5 flex items-center justify-between gap-4">
-                  <span>{dailyStats[hoveredBarIndex].date}</span>
-                  <span className="text-emerald-400 font-mono">
-                    {dailyStats[hoveredBarIndex].doneCount} 项完成
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-400">当日现金收益:</span>
-                    <strong className="text-indigo-300 font-mono">
-                      ¥{dailyStats[hoveredBarIndex].cny.toFixed(2)}
-                    </strong>
+            {/* Hover / Tap Tooltip (clamped so it doesn't clip off narrow phone screens) */}
+            {hoveredBarIndex !== null && dailyStats[hoveredBarIndex] && (() => {
+              const rawPct =
+                ((50 +
+                  (dailyStats.length === 1
+                    ? 365
+                    : (hoveredBarIndex / (dailyStats.length - 1)) * 730)) /
+                  800) *
+                100;
+              const clampedPct = Math.min(78, Math.max(22, rawPct));
+              return (
+                <div
+                  className="absolute z-20 bg-slate-900 text-white rounded-xl shadow-lg p-3 text-xs -top-2 transform -translate-x-1/2 border border-slate-700 animate-in fade-in zoom-in-95 min-w-[165px]"
+                  style={{ left: `${clampedPct}%` }}
+                  onClick={() => setHoveredBarIndex(null)}
+                >
+                  <div className="font-bold text-slate-200 border-b border-slate-700 pb-1 mb-1.5 flex items-center justify-between gap-3">
+                    <span>{dailyStats[hoveredBarIndex].date}</span>
+                    <span className="text-emerald-400 font-mono">
+                      {dailyStats[hoveredBarIndex].doneCount} 项完成
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-400">累计现金收益:</span>
-                    <strong className="text-emerald-400 font-mono">
-                      ¥{dailyStats[hoveredBarIndex].cumulativeCny.toFixed(2)}
-                    </strong>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-400">当日现金收益:</span>
+                      <strong className="text-indigo-300 font-mono">
+                        ¥{dailyStats[hoveredBarIndex].cny.toFixed(2)}
+                      </strong>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-400">累计现金收益:</span>
+                      <strong className="text-emerald-400 font-mono">
+                        ¥{dailyStats[hoveredBarIndex].cumulativeCny.toFixed(2)}
+                      </strong>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* Legend */}
@@ -913,9 +934,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
       </div>
 
       {/* Two Column Section: Platform Ranking & Category Breakdown (Pure Cash) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Platform Ranking (2 Cols) */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -1049,7 +1070,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
         </div>
 
         {/* Category Breakdown (1 Col) */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-800">任务分类现金收益构成</h3>
@@ -1107,9 +1128,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
         </div>
       </div>
 
-      {/* Yield Records Details Table (Filtered by Month & Platform, Sorted Descending by Local Completion Time) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+      {/* Yield Records Details Table / Mobile Card Ledger (Sorted Descending by Local Completion Time) */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pb-3 sm:pb-4 border-b border-slate-100">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-bold text-slate-800">
@@ -1121,7 +1142,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
               按本地完成时间降序排列（刚完成的任务优先置顶），记录实际人民币入账、算式与备注
             </p>
           </div>
@@ -1143,26 +1164,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
           )}
         </div>
 
-        <div className="mt-4 overflow-x-auto max-h-[420px] overflow-y-auto">
+        <div className="mt-3 sm:mt-4">
           {yieldTableRecords.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400">
+            <div className="py-10 text-center text-xs text-slate-400">
               {zeroCashDoneCount > 0 && !includeZeroCashRecords
                 ? `当前共有 ${zeroCashDoneCount} 笔实际收益为 ¥0 的已完成任务，可点击右上角按钮查看`
                 : '当前筛选条件无人民币现金流水记录'}
             </div>
           ) : (
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 font-semibold sticky top-0 border-b border-slate-200 z-10">
-                <tr>
-                  <th className="py-2.5 px-3 whitespace-nowrap">完成时间 ↓ (本地)</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">任务日期</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">平台</th>
-                  <th className="py-2.5 px-3">任务名称</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">实际现金收益</th>
-                  <th className="py-2.5 px-3">算式 / 执行备注</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
+            <>
+              {/* Mobile Card Ledger (sm:hidden) */}
+              <div className="sm:hidden divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
                 {(showAllYieldRecords ? yieldTableRecords : yieldTableRecords.slice(0, 100)).map((r) => {
                   const localCompletedStr = formatLocalDateTime(r.completedAt);
                   const localCompletedDate = formatLocalDate(r.completedAt);
@@ -1174,14 +1186,34 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                   const actualVal = r.actual || 0;
 
                   return (
-                    <tr
+                    <div
                       key={r.id}
-                      className={`transition-colors ${
-                        isJustCompleted ? 'bg-emerald-50/40 hover:bg-emerald-50/70' : 'hover:bg-slate-50/70'
+                      className={`py-3 px-1.5 space-y-1.5 ${
+                        isJustCompleted ? 'bg-emerald-50/40 rounded-lg px-2' : ''
                       }`}
                     >
-                      <td className="py-2.5 px-3 text-slate-600 text-[11px] font-mono whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded-md">
+                              {r.platform}
+                            </span>
+                            <span className="text-xs font-bold text-slate-800 break-words">
+                              {r.name}
+                            </span>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-sm font-black tabular-nums shrink-0 ${
+                            actualVal > 0 ? 'text-emerald-700' : 'text-slate-400'
+                          }`}
+                        >
+                          {actualVal > 0 ? `+¥${actualVal.toFixed(2)}` : `¥${actualVal.toFixed(2)}`}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 flex-wrap">
+                        <div className="flex items-center gap-1 font-mono">
                           <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                           <span>{localCompletedStr}</span>
                           {isJustCompleted && (
@@ -1190,54 +1222,119 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                             </span>
                           )}
                         </div>
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">
-                        <div className="flex items-center gap-1">
-                          <span>{r.date}</span>
+                        <div className="flex items-center gap-1 font-mono text-[10px] text-slate-400">
+                          <span>所属 {r.date}</span>
                           {isRetroactive && (
-                            <span
-                              className="px-1 py-0.2 rounded-sm bg-amber-50 text-amber-700 border border-amber-200/70 font-sans text-[10px]"
-                              title={`任务所属日期为 ${r.date}，实际打卡于 ${localCompletedDate}`}
-                            >
+                            <span className="px-1 py-0.2 rounded-sm bg-amber-50 text-amber-700 border border-amber-200/70 font-sans">
                               补记
                             </span>
                           )}
                         </div>
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <span className="font-semibold text-slate-800">{r.platform}</span>
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-700 font-medium">
-                        <div>{r.name}</div>
-                        <div className="text-[10px] text-slate-400">{r.category}</div>
-                      </td>
-                      <td
-                        className={`py-2.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
-                          actualVal > 0 ? 'text-emerald-700' : 'text-slate-400'
-                        }`}
-                      >
-                        ¥{actualVal.toFixed(2)}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-500 text-[11px] max-w-[240px]">
-                        {noteParts.length > 0 ? (
-                          <div className="space-y-0.5 break-words">
-                            {r.feedback && <div className="font-mono text-slate-600">{r.feedback}</div>}
-                            {r.notes && <div className="text-slate-400">{r.notes}</div>}
-                          </div>
-                        ) : (
-                          '-'
-                        )}
-                      </td>
-                    </tr>
+                      </div>
+
+                      {noteParts.length > 0 && (
+                        <div className="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-2 py-1 break-words">
+                          {r.feedback && <span className="font-mono text-slate-700">{r.feedback}</span>}
+                          {r.feedback && r.notes && <span className="mx-1 text-slate-300">|</span>}
+                          {r.notes && <span className="text-slate-500">{r.notes}</span>}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+
+              {/* Desktop Table Ledger (hidden sm:block) */}
+              <div className="hidden sm:block overflow-x-auto max-h-[420px] overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 font-semibold sticky top-0 border-b border-slate-200 z-10">
+                    <tr>
+                      <th className="py-2.5 px-3 whitespace-nowrap">完成时间 ↓ (本地)</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">任务日期</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">平台</th>
+                      <th className="py-2.5 px-3">任务名称</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">实际现金收益</th>
+                      <th className="py-2.5 px-3">算式 / 执行备注</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(showAllYieldRecords ? yieldTableRecords : yieldTableRecords.slice(0, 100)).map((r) => {
+                      const localCompletedStr = formatLocalDateTime(r.completedAt);
+                      const localCompletedDate = formatLocalDate(r.completedAt);
+                      const completedTs = r.completedAt ? new Date(r.completedAt).getTime() : NaN;
+                      const diffMs = !Number.isNaN(completedTs) ? Date.now() - completedTs : Infinity;
+                      const isJustCompleted = diffMs >= 0 && diffMs <= 10 * 60 * 1000;
+                      const isRetroactive = !!localCompletedDate && localCompletedDate !== r.date;
+                      const noteParts = [r.feedback, r.notes].filter((v) => v && v.trim().length > 0);
+                      const actualVal = r.actual || 0;
+
+                      return (
+                        <tr
+                          key={r.id}
+                          className={`transition-colors ${
+                            isJustCompleted ? 'bg-emerald-50/40 hover:bg-emerald-50/70' : 'hover:bg-slate-50/70'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 text-slate-600 text-[11px] font-mono whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>{localCompletedStr}</span>
+                              {isJustCompleted && (
+                                <span className="px-1.5 py-0.2 rounded-md bg-emerald-100 text-emerald-700 font-sans text-[10px] font-bold">
+                                  刚刚
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">
+                            <div className="flex items-center gap-1">
+                              <span>{r.date}</span>
+                              {isRetroactive && (
+                                <span
+                                  className="px-1 py-0.2 rounded-sm bg-amber-50 text-amber-700 border border-amber-200/70 font-sans text-[10px]"
+                                  title={`任务所属日期为 ${r.date}，实际打卡于 ${localCompletedDate}`}
+                                >
+                                  补记
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="font-semibold text-slate-800">{r.platform}</span>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700 font-medium">
+                            <div>{r.name}</div>
+                            <div className="text-[10px] text-slate-400">{r.category}</div>
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
+                              actualVal > 0 ? 'text-emerald-700' : 'text-slate-400'
+                            }`}
+                          >
+                            ¥{actualVal.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-500 text-[11px] max-w-[240px]">
+                            {noteParts.length > 0 ? (
+                              <div className="space-y-0.5 break-words">
+                                {r.feedback && <div className="font-mono text-slate-600">{r.feedback}</div>}
+                                {r.notes && <div className="text-slate-400">{r.notes}</div>}
+                              </div>
+                            ) : (
+                              '-'
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 
         {yieldTableRecords.length > 100 && (
-          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <div className="mt-3 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <span>
               {showAllYieldRecords
                 ? `已展示全部 ${yieldTableRecords.length} 笔流水`
@@ -1246,7 +1343,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
             <button
               type="button"
               onClick={() => setShowAllYieldRecords((prev) => !prev)}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold flex items-center gap-1 transition-colors"
+              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold flex items-center justify-center gap-1 transition-colors"
             >
               {showAllYieldRecords ? (
                 <>
