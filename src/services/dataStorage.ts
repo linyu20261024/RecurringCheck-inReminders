@@ -168,6 +168,8 @@ export function normalizeBackupData(raw: unknown): AppDataBackup {
       solarTermLimitReached: !!rec.solarTermLimitReached,
       advanceDoneSkipped: !!rec.advanceDoneSkipped,
       capReachedSkipped: !!rec.capReachedSkipped,
+      deferredToDate: typeof rec.deferredToDate === 'string' && rec.deferredToDate ? rec.deferredToDate : undefined,
+      deferredFromDate: typeof rec.deferredFromDate === 'string' && rec.deferredFromDate ? rec.deferredFromDate : undefined,
       createdAt: rec.createdAt,
     };
   });
@@ -209,19 +211,19 @@ export function syncRuleToPendingRecords(
           continue;
         }
 
-        // If task date is before startDate or after endDate, prune
-        if (updatedRule.startDate && rec.date < updatedRule.startDate) {
+        // If task date is before startDate or after endDate, prune (unless explicitly deferred from earlier day)
+        if (updatedRule.startDate && rec.date < updatedRule.startDate && !rec.deferredFromDate) {
           removedPendingCount++;
           continue;
         }
-        if (updatedRule.endDate && rec.date > updatedRule.endDate) {
+        if (updatedRule.endDate && rec.date > updatedRule.endDate && !rec.deferredFromDate) {
           removedPendingCount++;
           continue;
         }
 
         // Check if rule is still scheduled for this date under the new rule schedule
         const match = getRuleScheduleMatchForDate(updatedRule, rec.date, data.records);
-        if (!match.matched) {
+        if (!match.matched && !rec.deferredFromDate) {
           removedPendingCount++;
           continue;
         }
@@ -392,6 +394,8 @@ export function buildOptimizedBackup(data: AppDataBackup): AppDataBackup {
     if (rec.solarTermLimitReached) compact.solarTermLimitReached = true;
     if (rec.advanceDoneSkipped) compact.advanceDoneSkipped = true;
     if (rec.capReachedSkipped) compact.capReachedSkipped = true;
+    if (rec.deferredToDate) compact.deferredToDate = rec.deferredToDate;
+    if (rec.deferredFromDate) compact.deferredFromDate = rec.deferredFromDate;
     return compact;
   });
 
@@ -988,4 +992,96 @@ export function getRuleLifecycleStatus(rule: TaskRule, referenceDate?: string): 
   return 'active';
 }
 
+/**
+ * Mark given record(s) as 'deferred' (今日不可执行) and create a 'pending' reminder
+ * for the next day (date + 1) ONLY if no record for (ruleId, nextDate) already exists.
+ */
+export function deferRecordsToNextDay(
+  data: AppDataBackup,
+  recordsToDefer: TaskRecord[]
+): { updatedData: AppDataBackup; createdCount: number; alreadyExistedCount: number; lastNextDate: string } {
+  if (recordsToDefer.length === 0) {
+    return { updatedData: data, createdCount: 0, alreadyExistedCount: 0, lastNextDate: '' };
+  }
+
+  const ruleMap = new Map<string, TaskRule>();
+  data.rules.forEach((r) => ruleMap.set(r.id, r));
+
+  const updatedMap = new Map<string, TaskRecord>();
+  const existingPairKeys = new Set<string>();
+  data.records.forEach((r) => {
+    updatedMap.set(r.id, r);
+    existingPairKeys.add(`${r.ruleId}__${r.date}`);
+  });
+
+  const newlyCreatedRecords: TaskRecord[] = [];
+  let createdCount = 0;
+  let alreadyExistedCount = 0;
+  let lastNextDate = '';
+
+  for (const sourceRec of recordsToDefer) {
+    const nextDate = addDays(sourceRec.date, 1);
+    lastNextDate = nextDate;
+    const trimmedFeedback = (sourceRec.feedback || '').trim();
+
+    const deferredRec: TaskRecord = {
+      ...sourceRec,
+      status: 'deferred',
+      actual: 0,
+      received: false,
+      completedAt: undefined,
+      monthlyLimitReached: false,
+      weeklyLimitReached: false,
+      solarTermLimitReached: false,
+      advanceDoneSkipped: false,
+      capReachedSkipped: false,
+      deferredToDate: nextDate,
+      feedback: trimmedFeedback || `今日不可执行，已顺延至 ${nextDate}`,
+    };
+    updatedMap.set(deferredRec.id, deferredRec);
+    existingPairKeys.add(`${deferredRec.ruleId}__${deferredRec.date}`);
+
+    const nextPairKey = `${sourceRec.ruleId}__${nextDate}`;
+    if (existingPairKeys.has(nextPairKey)) {
+      alreadyExistedCount += 1;
+      continue;
+    }
+
+    const rule = ruleMap.get(sourceRec.ruleId);
+    const nextRec: TaskRecord = {
+      id: `${sourceRec.ruleId}_${nextDate}`,
+      ruleId: sourceRec.ruleId,
+      name: rule?.name || sourceRec.name,
+      platform: rule?.platform || sourceRec.platform,
+      category: rule?.category || sourceRec.category,
+      date: nextDate,
+      time: rule?.time || sourceRec.time || '09:00',
+      deadline: rule?.deadline || sourceRec.deadline || '23:59',
+      timeSensitive: rule?.timeSensitive !== undefined ? !!rule.timeSensitive : !!sourceRec.timeSensitive,
+      expected: sourceRec.expected ?? rule?.amount ?? 0,
+      currency: rule?.currency || sourceRec.currency,
+      status: 'pending',
+      actual: 0,
+      received: false,
+      path: rule?.path ?? sourceRec.path,
+      notes: sourceRec.notes ?? rule?.notes ?? '',
+      priority: rule?.priority || sourceRec.priority || '中',
+      deferredFromDate: sourceRec.date,
+      createdAt: new Date().toISOString(),
+    };
+    newlyCreatedRecords.push(nextRec);
+    existingPairKeys.add(nextPairKey);
+    createdCount += 1;
+  }
+
+  const nextRecords = [...data.records.map((r) => updatedMap.get(r.id) || r), ...newlyCreatedRecords];
+  const updatedData: AppDataBackup = {
+    ...data,
+    records: nextRecords,
+    _savedAt: Date.now(),
+  };
+  saveDataToLocalStorage(updatedData);
+
+  return { updatedData, createdCount, alreadyExistedCount, lastNextDate };
+}
 

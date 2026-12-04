@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { TaskRecord, TaskRule } from '../types';
-import { evaluateFormula, getRulePeriodCapUsage } from '../services/dataStorage';
-import { X, CheckCircle2, Calculator, AlertCircle, Ban, Clock, Bell, ShieldCheck, RotateCcw } from 'lucide-react';
+import { evaluateFormula, getRulePeriodCapUsage, addDays } from '../services/dataStorage';
+import { X, CheckCircle2, Calculator, AlertCircle, Ban, Clock, Bell, ShieldCheck, RotateCcw, CalendarClock } from 'lucide-react';
 
 interface QuickCheckInModalProps {
   record: TaskRecord;
@@ -53,6 +53,12 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
     const priorContribution = record.status === 'done' ? record.actual || 0 : 0;
     return Math.max(0, Math.round((capUsage.remainingAmount + priorContribution) * 100) / 100);
   }, [capUsage, record.status, record.actual]);
+
+  const nextDateStr = useMemo(() => addDays(record.date, 1), [record.date]);
+  const existingNextDayRecord = useMemo(() => {
+    if (!allRecords) return undefined;
+    return allRecords.find((r) => r.ruleId === record.ruleId && r.date === nextDateStr);
+  }, [allRecords, record.ruleId, nextDateStr]);
 
   const formatCapVal = (val: number) => {
     if (record.currency === 'CNY') return `¥${val.toFixed(2).replace(/\.00$/, '')}`;
@@ -119,8 +125,9 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
       record.advanceDoneSkipped ||
       record.capReachedSkipped
     );
+    const isAutoDeferMsg = /^今日不可执行，已顺延至 \d{4}-\d{2}-\d{2}$/.test(formulaExpr.trim());
     const cleanedFeedback =
-      isRestoringPending && hasAutoSkipFlag && formulaExpr.trim() === (record.feedback || '').trim()
+      isRestoringPending && (hasAutoSkipFlag || isAutoDeferMsg) && formulaExpr.trim() === (record.feedback || '').trim()
         ? ''
         : formulaExpr.trim();
 
@@ -138,6 +145,7 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
       notes: notes.trim(),
       completedAt: status === 'done' ? (shouldRefreshCompletedAt ? now : record.completedAt) : undefined,
       received: status === 'done' && cleanNum > 0,
+      ...(status === 'deferred' ? { deferredToDate: nextDateStr } : {}),
       ...(isRestoringPending
         ? {
             monthlyLimitReached: false,
@@ -145,6 +153,7 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
             solarTermLimitReached: false,
             advanceDoneSkipped: false,
             capReachedSkipped: false,
+            deferredToDate: undefined,
           }
         : {}),
     };
@@ -342,7 +351,7 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
           {/* Status selector */}
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">任务状态</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setStatus('pending')}
@@ -366,6 +375,18 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 已完成
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatus('deferred')}
+                className={`col-span-2 sm:col-span-1 py-2 px-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                  status === 'deferred'
+                    ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                    : 'bg-violet-50/50 text-violet-700 border-violet-200 hover:bg-violet-100/70'
+                }`}
+              >
+                <CalendarClock className="w-3.5 h-3.5" />
+                今日不可执行
               </button>
               <button
                 type="button"
@@ -394,8 +415,24 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
             </div>
             {status === 'pending' && record.status !== 'pending' && (
               <p className="mt-1.5 text-[11px] text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                将恢复此任务为「待办提醒」状态并清零本次已记收益；若此前触发过周期次数或封顶自动免提醒，后续关联待办也将一并自动恢复。
+                将恢复此任务为「待办提醒」状态并清零本次已记收益；若此前触发过周期免提醒或已顺延至明日，相关自动记录也将一并整理恢复。
               </p>
+            )}
+            {status === 'deferred' && (
+              <div className="mt-1.5 text-[11px] text-violet-800 bg-violet-50 border border-violet-200 rounded-lg px-2.5 py-1.5 leading-relaxed flex items-start gap-1.5">
+                <CalendarClock className="w-3.5 h-3.5 text-violet-600 shrink-0 mt-0.5" />
+                <div>
+                  {existingNextDayRecord ? (
+                    <span>
+                      适用模糊日期/暂未开放活动：今日标为不可执行；检测到次日（<strong>{nextDateStr}</strong>）已存在该任务记录，本次<strong>不会重复创建</strong>。
+                    </span>
+                  ) : (
+                    <span>
+                      适用模糊日期/暂未开放活动：今日标为不可执行（收益记 0），并立即自动创建次日（<strong>{nextDateStr}</strong>）的待办提醒。
+                    </span>
+                  )}
+                </div>
+              </div>
             )}
           </div>
 
@@ -531,10 +568,16 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
             className={`flex-1 sm:flex-none px-5 py-2.5 sm:py-2 rounded-xl text-white text-xs font-semibold shadow-xs hover:shadow-sm transition-all ${
               status === 'pending' && record.status !== 'pending'
                 ? 'bg-sky-600 hover:bg-sky-700'
-                : 'bg-indigo-600 hover:bg-indigo-700'
+                : status === 'deferred'
+                  ? 'bg-violet-600 hover:bg-violet-700'
+                  : 'bg-indigo-600 hover:bg-indigo-700'
             }`}
           >
-            {status === 'pending' && record.status !== 'pending' ? '确认恢复待提醒' : '确认提交打卡'}
+            {status === 'pending' && record.status !== 'pending'
+              ? '确认恢复待提醒'
+              : status === 'deferred'
+                ? '确认顺延至明日'
+                : '确认提交打卡'}
           </button>
         </div>
       </div>

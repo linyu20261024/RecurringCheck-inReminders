@@ -8,7 +8,7 @@ export type CurrencyType = 'CNY' | 'points' | 'other';
 
 export type PriorityType = '高' | '中' | '低';
 
-export type TaskStatus = 'pending' | 'done' | 'skipped' | 'canceled';
+export type TaskStatus = 'pending' | 'done' | 'skipped' | 'canceled' | 'deferred';
 
 export interface TaskRule {
   id: string;
@@ -80,6 +80,8 @@ export interface TaskRecord {
   solarTermLimitReached?: boolean; // 当期节气已达完成次数上限
   advanceDoneSkipped?: boolean; // 已在提前提醒期间完成，本轮后续免提醒
   capReachedSkipped?: boolean; // 已达周期优惠封顶金额，本周期后续免提醒
+  deferredToDate?: string; // 当日不可执行时顺延到的次日日期 (YYYY-MM-DD)
+  deferredFromDate?: string; // 由前一日顺延而来的来源日期 (YYYY-MM-DD)
   createdAt?: string;
 }
 

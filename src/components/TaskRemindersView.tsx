@@ -25,6 +25,8 @@ import {
   Bell,
   RotateCcw,
   X,
+  CalendarClock,
+  CornerDownRight,
 } from 'lucide-react';
 
 interface TaskRemindersViewProps {
@@ -186,7 +188,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
       // Status filter
       if (statusFilter === 'pending' && rec.status !== 'pending') return false;
       if (statusFilter === 'done' && rec.status !== 'done') return false;
-      if (statusFilter === 'skipped' && rec.status !== 'skipped' && rec.status !== 'canceled') return false;
+      if (statusFilter === 'skipped' && rec.status !== 'skipped' && rec.status !== 'canceled' && rec.status !== 'deferred') return false;
       if (statusFilter === 'timeSensitive') {
         const ts = isRecordTimeSensitive(rec);
         if (!ts) return false;
@@ -224,7 +226,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
     const total = todayRecords.length;
     const done = todayRecords.filter((r) => r.status === 'done').length;
     const pending = todayRecords.filter((r) => r.status === 'pending').length;
-    const skipped = todayRecords.filter((r) => r.status === 'skipped' || r.status === 'canceled').length;
+    const skipped = todayRecords.filter((r) => r.status === 'skipped' || r.status === 'canceled' || r.status === 'deferred').length;
     const timeSensitiveCount = todayRecords.filter((r) => isRecordTimeSensitive(r)).length;
     const timeSensitivePending = todayRecords.filter((r) => isRecordTimeSensitive(r) && r.status === 'pending').length;
 
@@ -304,7 +306,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
     return `${val}`;
   };
 
-  // Build a cleanly restored pending record (clears completion earnings and auto-skip flags)
+  // Build a cleanly restored pending record (clears completion earnings, defer metadata, and auto-skip flags)
   const buildRestoredPendingRecord = (rec: TaskRecord): TaskRecord => {
     const hasAutoSkipFlag = !!(
       rec.monthlyLimitReached ||
@@ -313,24 +315,40 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
       rec.advanceDoneSkipped ||
       rec.capReachedSkipped
     );
+    const hasAutoDeferFeedback = /^今日不可执行，已顺延至 \d{4}-\d{2}-\d{2}$/.test((rec.feedback || '').trim());
     return {
       ...rec,
       status: 'pending',
       actual: 0,
       completedAt: undefined,
       received: false,
+      deferredToDate: undefined,
       monthlyLimitReached: false,
       weeklyLimitReached: false,
       solarTermLimitReached: false,
       advanceDoneSkipped: false,
       capReachedSkipped: false,
-      feedback: hasAutoSkipFlag ? '' : rec.feedback,
+      feedback: hasAutoSkipFlag || hasAutoDeferFeedback ? '' : rec.feedback,
     };
   };
 
   // Explicit single-click restore to pending state
   const handleRestoreToPending = (record: TaskRecord) => {
     onUpdateRecord(buildRestoredPendingRecord(record), false);
+  };
+
+  // One-tap defer to next day (今日不可执行 -> 自动顺延至明日)
+  const handleDeferToNextDay = (record: TaskRecord) => {
+    onUpdateRecord(
+      {
+        ...record,
+        status: 'deferred',
+        actual: 0,
+        completedAt: undefined,
+        received: false,
+      },
+      false
+    );
   };
 
   // Quick 1-click single check-in toggle (pending -> done with actual=0 if unfilled; done/skipped/canceled -> pending)
@@ -379,7 +397,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
   };
 
   // Batch action for multi-selected records
-  const handleBatchAction = (targetStatus: 'done' | 'skipped' | 'pending') => {
+  const handleBatchAction = (targetStatus: 'done' | 'skipped' | 'deferred' | 'pending') => {
     if (selectedRecordIds.size === 0) return;
     const now = new Date().toISOString();
     const toUpdate: TaskRecord[] = [];
@@ -583,7 +601,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              跳过 ({metrics.skipped})
+              跳过/顺延 ({metrics.skipped})
             </button>
           </div>
 
@@ -717,6 +735,14 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                 >
                   <CheckCircle2 className="w-3 h-3" />
                   批量完成
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBatchAction('deferred')}
+                  className="px-2.5 py-1.5 sm:py-1 bg-violet-600 text-white rounded-lg text-xs font-semibold hover:bg-violet-700 transition-colors flex items-center gap-1"
+                >
+                  <CalendarClock className="w-3 h-3" />
+                  批量顺延明日
                 </button>
                 <button
                   type="button"
@@ -855,7 +881,8 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                     {records.map((rec) => {
                       const rule = rulesMap.get(rec.ruleId);
                       const isDone = rec.status === 'done';
-                      const isSkipped = rec.status === 'skipped' || rec.status === 'canceled';
+                      const isDeferred = rec.status === 'deferred';
+                      const isSkipped = rec.status === 'skipped' || rec.status === 'canceled' || isDeferred;
                       const pathText = rec.path || rule?.path;
 
                       // Check monthly limit
@@ -867,7 +894,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                         <div
                           key={rec.id}
                           className={`px-3 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 transition-colors ${
-                            isDone ? 'bg-emerald-50/20' : 'hover:bg-slate-50/60'
+                            isDone ? 'bg-emerald-50/20' : isDeferred ? 'bg-violet-50/20' : 'hover:bg-slate-50/60'
                           }`}
                         >
                           {/* Top/Left: Checkbox + Action toggle + Info */}
@@ -897,6 +924,8 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                                 <CheckCircle2 className="w-5 h-5 text-emerald-600 fill-emerald-100" />
                               ) : rec.status === 'canceled' ? (
                                 <Ban className="w-5 h-5 text-rose-400" />
+                              ) : isDeferred ? (
+                                <CalendarClock className="w-5 h-5 text-violet-600" />
                               ) : isSkipped ? (
                                 <Clock className="w-5 h-5 text-amber-500" />
                               ) : (
@@ -1096,6 +1125,25 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                                       🎯 今日正日
                                     </span>
                                   )}
+
+                                {isDeferred && (
+                                  <span
+                                    className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-0.5"
+                                    title={`今日不可执行，已自动顺延至 ${rec.deferredToDate || '明日'}`}
+                                  >
+                                    <CalendarClock className="w-2.5 h-2.5 shrink-0" />
+                                    今日不可执行 · 已顺延至 {(rec.deferredToDate || '').slice(5) || '明日'}
+                                  </span>
+                                )}
+                                {rec.deferredFromDate && (
+                                  <span
+                                    className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-50 text-violet-700 border border-violet-200 flex items-center gap-0.5"
+                                    title={`由 ${rec.deferredFromDate} 的「今日不可执行」顺延创建`}
+                                  >
+                                    <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
+                                    由 {rec.deferredFromDate.slice(5)} 顺延
+                                  </span>
+                                )}
                               </div>
 
                               {/* App Internal Path Guidance */}
@@ -1169,6 +1217,19 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               </button>
                             )}
 
+                            {/* One-tap Defer to Next Day button for pending tasks */}
+                            {rec.status === 'pending' && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeferToNextDay(rec)}
+                                className="px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 flex items-center gap-1 transition-colors shrink-0"
+                                title="今日暂不可执行：标记今日顺延，并自动创建明日待办（若明日已有则不重复创建）"
+                              >
+                                <CalendarClock className="w-3 h-3" />
+                                <span>顺延明日</span>
+                              </button>
+                            )}
+
                             {/* Monthly Limit: One-click skip rest of month button */}
                             {isMonthlyLimitRule && !isSkipped && onSkipMonthRemaining && (
                               <button
@@ -1218,14 +1279,15 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                 <div className="divide-y divide-slate-100">
                   {records.map((rec) => {
                     const isDone = rec.status === 'done';
-                    const isSkipped = rec.status === 'skipped' || rec.status === 'canceled';
+                    const isDeferred = rec.status === 'deferred';
+                    const isSkipped = rec.status === 'skipped' || rec.status === 'canceled' || isDeferred;
                     const rule = rulesMap.get(rec.ruleId);
                     const cap = rulePeriodCapMap.get(rec.ruleId);
                     return (
                       <div
                         key={rec.id}
                         className={`px-3 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
-                          isDone ? 'bg-emerald-50/20' : 'hover:bg-slate-50/60'
+                          isDone ? 'bg-emerald-50/20' : isDeferred ? 'bg-violet-50/20' : 'hover:bg-slate-50/60'
                         }`}
                       >
                         <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
@@ -1251,6 +1313,8 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               <CheckCircle2 className="w-5 h-5 text-emerald-600 fill-emerald-100" />
                             ) : rec.status === 'canceled' ? (
                               <Ban className="w-5 h-5 text-rose-400" />
+                            ) : isDeferred ? (
+                              <CalendarClock className="w-5 h-5 text-violet-600" />
                             ) : isSkipped ? (
                               <Clock className="w-5 h-5 text-amber-500" />
                             ) : (
@@ -1385,6 +1449,24 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                                     🎯 今日正日
                                   </span>
                                 )}
+                              {isDeferred && (
+                                <span
+                                  className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-0.5"
+                                  title={`今日不可执行，已自动顺延至 ${rec.deferredToDate || '明日'}`}
+                                >
+                                  <CalendarClock className="w-2.5 h-2.5 shrink-0" />
+                                  今日不可执行 · 已顺延至 {(rec.deferredToDate || '').slice(5) || '明日'}
+                                </span>
+                              )}
+                              {rec.deferredFromDate && (
+                                <span
+                                  className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-50 text-violet-700 border border-violet-200 flex items-center gap-0.5"
+                                  title={`由 ${rec.deferredFromDate} 的「今日不可执行」顺延创建`}
+                                >
+                                  <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
+                                  由 {rec.deferredFromDate.slice(5)} 顺延
+                                </span>
+                              )}
                             </div>
                             {(rec.path || rule?.path) && (
                               <p className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
@@ -1432,6 +1514,17 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               <span>{isSkipped ? '恢复提醒' : '撤回'}</span>
                             </button>
                           )}
+                          {rec.status === 'pending' && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeferToNextDay(rec)}
+                              className="px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 flex items-center gap-1 transition-colors shrink-0"
+                              title="今日暂不可执行：标记今日顺延，并自动创建明日待办（若明日已有则不重复创建）"
+                            >
+                              <CalendarClock className="w-3 h-3" />
+                              <span>顺延明日</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setActiveCheckInRecord(rec)}
@@ -1453,14 +1546,15 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
         <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 overflow-hidden shadow-2xs divide-y divide-slate-100">
           {filteredRecords.map((rec) => {
             const isDone = rec.status === 'done';
-            const isSkipped = rec.status === 'skipped' || rec.status === 'canceled';
+            const isDeferred = rec.status === 'deferred';
+            const isSkipped = rec.status === 'skipped' || rec.status === 'canceled' || isDeferred;
             const rule = rulesMap.get(rec.ruleId);
             const cap = rulePeriodCapMap.get(rec.ruleId);
             return (
               <div
                 key={rec.id}
                 className={`px-3 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
-                  isDone ? 'bg-emerald-50/20' : 'hover:bg-slate-50/60'
+                  isDone ? 'bg-emerald-50/20' : isDeferred ? 'bg-violet-50/20' : 'hover:bg-slate-50/60'
                 }`}
               >
                 <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
@@ -1486,6 +1580,8 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 fill-emerald-100" />
                     ) : rec.status === 'canceled' ? (
                       <Ban className="w-5 h-5 text-rose-400" />
+                    ) : isDeferred ? (
+                      <CalendarClock className="w-5 h-5 text-violet-600" />
                     ) : isSkipped ? (
                       <Clock className="w-5 h-5 text-amber-500" />
                     ) : (
@@ -1620,6 +1716,24 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                             🎯 今日正日
                           </span>
                         )}
+                      {isDeferred && (
+                        <span
+                          className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-0.5"
+                          title={`今日不可执行，已自动顺延至 ${rec.deferredToDate || '明日'}`}
+                        >
+                          <CalendarClock className="w-2.5 h-2.5 shrink-0" />
+                          今日不可执行 · 已顺延至 {(rec.deferredToDate || '').slice(5) || '明日'}
+                        </span>
+                      )}
+                      {rec.deferredFromDate && (
+                        <span
+                          className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-50 text-violet-700 border border-violet-200 flex items-center gap-0.5"
+                          title={`由 ${rec.deferredFromDate} 的「今日不可执行」顺延创建`}
+                        >
+                          <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
+                          由 {rec.deferredFromDate.slice(5)} 顺延
+                        </span>
+                      )}
                     </div>
                     {(rec.path || rule?.path) && (
                       <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">{rec.path || rule?.path}</p>
@@ -1663,6 +1777,17 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{isSkipped ? '恢复提醒' : '撤回'}</span>
+                    </button>
+                  )}
+                  {rec.status === 'pending' && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeferToNextDay(rec)}
+                      className="px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 flex items-center gap-1 transition-colors shrink-0"
+                      title="今日暂不可执行：标记今日顺延，并自动创建明日待办（若明日已有则不重复创建）"
+                    >
+                      <CalendarClock className="w-3 h-3" />
+                      <span>顺延明日</span>
                     </button>
                   )}
                   <button

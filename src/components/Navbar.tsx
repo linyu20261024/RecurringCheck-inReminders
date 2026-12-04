@@ -28,6 +28,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenImportExport,
   onOpenOptimization,
 }) => {
+  const handleSelectTab = (tab: ActiveTab) => {
+    onTabChange(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs">
@@ -58,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <nav className="hidden sm:flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                onClick={() => onTabChange('tasks')}
+                onClick={() => handleSelectTab('tasks')}
                 className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
                   activeTab === 'tasks'
                     ? 'bg-indigo-600 text-white shadow-xs'
@@ -80,7 +85,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <button
                 type="button"
-                onClick={() => onTabChange('analytics')}
+                onClick={() => handleSelectTab('analytics')}
                 className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
                   activeTab === 'analytics'
                     ? 'bg-indigo-600 text-white shadow-xs'
@@ -93,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <button
                 type="button"
-                onClick={() => onTabChange('rules')}
+                onClick={() => handleSelectTab('rules')}
                 className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
                   activeTab === 'rules'
                     ? 'bg-indigo-600 text-white shadow-xs'
@@ -150,7 +155,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="grid grid-cols-3 h-14 px-2">
           <button
             type="button"
-            onClick={() => onTabChange('tasks')}
+            onClick={() => handleSelectTab('tasks')}
             className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl my-1 transition-colors ${
               activeTab === 'tasks' ? 'text-indigo-600 bg-indigo-50/70' : 'text-slate-500 active:bg-slate-100'
             }`}
@@ -170,7 +175,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             type="button"
-            onClick={() => onTabChange('analytics')}
+            onClick={() => handleSelectTab('analytics')}
             className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl my-1 transition-colors ${
               activeTab === 'analytics' ? 'text-indigo-600 bg-indigo-50/70' : 'text-slate-500 active:bg-slate-100'
             }`}
@@ -183,7 +188,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             type="button"
-            onClick={() => onTabChange('rules')}
+            onClick={() => handleSelectTab('rules')}
             className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl my-1 transition-colors ${
               activeTab === 'rules' ? 'text-indigo-600 bg-indigo-50/70' : 'text-slate-500 active:bg-slate-100'
             }`}

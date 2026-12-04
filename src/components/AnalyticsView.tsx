@@ -147,7 +147,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
     const totalScheduled = filteredRecords.length;
     const totalDone = filteredRecords.filter((r) => r.status === 'done').length;
     const totalPending = filteredRecords.filter((r) => r.status === 'pending').length;
-    const totalSkipped = filteredRecords.filter((r) => r.status === 'skipped' || r.status === 'canceled').length;
+    const totalSkipped = filteredRecords.filter(
+      (r) => r.status === 'skipped' || r.status === 'canceled' || r.status === 'deferred'
+    ).length;
     
     // Overall completion rate = done / totalScheduled
     const overallRate = totalScheduled > 0 ? Math.round((totalDone / totalScheduled) * 100) : 0;
@@ -335,7 +337,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
         }
       } else if (r.status === 'pending') {
         map[r.platform].pendingTasks += 1;
-      } else if (r.status === 'skipped' || r.status === 'canceled') {
+      } else if (r.status === 'skipped' || r.status === 'canceled' || r.status === 'deferred') {
         map[r.platform].skippedTasks += 1;
       }
 
