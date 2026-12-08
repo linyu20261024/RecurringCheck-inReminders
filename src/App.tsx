@@ -14,6 +14,7 @@ import {
   syncRuleToPendingRecords,
   getTodayString,
   deferRecordsToNextDay,
+  isRuleSuspendedOnDate,
 } from './services/dataStorage';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { TaskRemindersView } from './components/TaskRemindersView';
@@ -35,7 +36,7 @@ export default function App() {
   const [currentDate, setCurrentDate] = useState<string>(() => getTodayString());
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [isOptimizationOpen, setIsOptimizationOpen] = useState(false);
-  const [undoState, setUndoState] = useState<{ label: string; prevRecords: TaskRecord[] } | null>(null);
+  const [undoState, setUndoState] = useState<{ label: string; prevRecords: TaskRecord[]; prevRules?: TaskRule[] } | null>(null);
 
   // Load initial data on mount (defaults to empty unless user previously imported or saved)
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function App() {
 
     const newRecords: TaskRecord[] = [];
     for (const r of data.rules) {
-      if (!r.active || existingRecordRuleIds.has(r.id)) continue;
+      if (isRuleSuspendedOnDate(r, currentDate) || existingRecordRuleIds.has(r.id)) continue;
       const match = getRuleScheduleMatchForDate(r, currentDate, data.records);
       if (match.matched) {
         newRecords.push({
@@ -108,87 +109,114 @@ export default function App() {
     }
   }, [currentDate, data?.rules]);
 
-  // Update a single record (supports auto-skipping/restoring limits AND next-day deferral for fuzzy-date tasks)
-  const handleUpdateRecord = useCallback((updated: TaskRecord, skipRestOfPeriod?: boolean) => {
-    setData((prev) => {
-      if (!prev) return prev;
+  // Update a single record (supports auto-skipping/restoring limits, next-activity-day deferral, and optional rule suspension on cancel)
+  const handleUpdateRecord = useCallback(
+    (
+      updated: TaskRecord,
+      skipRestOfPeriod?: boolean,
+      suspendRuleOptions?: { suspendedUntil?: string; suspendReason?: string }
+    ) => {
+      setData((prev) => {
+        if (!prev) return prev;
 
-      const index = prev.records.findIndex((r) => r.id === updated.id);
-      const prevRec = index >= 0 ? prev.records[index] : undefined;
-      const prevStatus = prevRec?.status;
+        const index = prev.records.findIndex((r) => r.id === updated.id);
+        const prevRec = index >= 0 ? prev.records[index] : undefined;
+        const prevStatus = prevRec?.status;
 
-      // Special flow: "今日不可执行" -> mark today as 'deferred' and create next day's reminder if not already existing
-      if (updated.status === 'deferred') {
-        const { updatedData, createdCount, lastNextDate } = deferRecordsToNextDay(prev, [updated]);
-        const nextShort = lastNextDate ? lastNextDate.slice(5) : '次日';
-        const deferLabel =
-          createdCount > 0
-            ? `已标为不可执行并创建明日(${nextShort})提醒「${updated.name}」`
-            : `已标为不可执行「${updated.name}」（明日(${nextShort})已有提醒，未重复创建）`;
-        setUndoState({ label: deferLabel, prevRecords: prev.records });
-        return updatedData;
-      }
+        // Special flow: "明日再试" -> mark today as 'deferred' and force create tomorrow's reminder for fuzzy-date monitoring
+        if (updated.status === 'deferred') {
+          const { updatedData, createdCount, noNextDateCount, lastNextDate } = deferRecordsToNextDay(prev, [updated]);
+          const nextShort = lastNextDate ? lastNextDate.slice(5) : '明日';
+          const deferLabel =
+            noNextDateCount > 0
+              ? `已标为今日不可执行「${updated.name}」（已至结束日期，未创建明日提醒）`
+              : createdCount > 0
+                ? `已标为明日(${nextShort})再试「${updated.name}」（已创建明日盯盘提醒）`
+                : `已标为明日(${nextShort})再试「${updated.name}」（明日已有提醒，未重复创建）`;
+          setUndoState({ label: deferLabel, prevRecords: prev.records });
+          return updatedData;
+        }
 
-      let actionLabel = `已更新「${updated.name}」`;
-      if (updated.status === 'pending') actionLabel = `已恢复待提醒「${updated.name}」`;
-      else if (updated.status === 'done') actionLabel = `已完成「${updated.name}」`;
-      else if (updated.status === 'skipped') actionLabel = `已跳过今日「${updated.name}」`;
-      else if (updated.status === 'canceled') actionLabel = `已取消「${updated.name}」`;
+        let actionLabel = `已更新「${updated.name}」`;
+        if (updated.status === 'pending') actionLabel = `已恢复待提醒「${updated.name}」`;
+        else if (updated.status === 'done') actionLabel = `已完成「${updated.name}」`;
+        else if (updated.status === 'skipped') actionLabel = `已跳过今日「${updated.name}」`;
+        else if (updated.status === 'canceled') actionLabel = `已取消「${updated.name}」`;
 
-      setUndoState({ label: actionLabel, prevRecords: prev.records });
+        const cleanUpdated: TaskRecord =
+          updated.status === 'pending' ? { ...updated, deferredToDate: undefined } : updated;
 
-      const cleanUpdated: TaskRecord =
-        updated.status === 'pending' ? { ...updated, deferredToDate: undefined } : updated;
+        let newRecords: TaskRecord[];
+        if (index >= 0) {
+          newRecords = [...prev.records];
+          newRecords[index] = cleanUpdated;
+        } else {
+          newRecords = [...prev.records, cleanUpdated];
+        }
 
-      let newRecords: TaskRecord[];
-      if (index >= 0) {
-        newRecords = [...prev.records];
-        newRecords[index] = cleanUpdated;
-      } else {
-        newRecords = [...prev.records, cleanUpdated];
-      }
+        // If reverting a deferred record back to pending, clean up the untouched auto-created deferred clone
+        if (cleanUpdated.status === 'pending' && prevStatus === 'deferred' && prevRec?.deferredToDate) {
+          newRecords = newRecords.filter(
+            (r) =>
+              !(
+                r.ruleId === cleanUpdated.ruleId &&
+                r.date === prevRec.deferredToDate &&
+                r.status === 'pending' &&
+                r.deferredFromDate === cleanUpdated.date
+              )
+          );
+        }
 
-      // If reverting a deferred record back to pending, clean up the untouched auto-created tomorrow clone
-      if (cleanUpdated.status === 'pending' && prevStatus === 'deferred' && prevRec?.deferredToDate) {
-        newRecords = newRecords.filter(
-          (r) =>
-            !(
-              r.ruleId === cleanUpdated.ruleId &&
-              r.date === prevRec.deferredToDate &&
-              r.status === 'pending' &&
-              r.deferredFromDate === cleanUpdated.date
-            )
-        );
-      }
+        let nextData: AppDataBackup = { ...prev, records: newRecords };
 
-      let nextData: AppDataBackup = { ...prev, records: newRecords };
+        const rule = prev.rules.find((r) => r.id === cleanUpdated.ruleId);
+        const hasAnyCap =
+          (!!rule?.monthlyLimit && rule.monthlyLimit > 0) ||
+          (!!rule?.weeklyLimit && rule.weeklyLimit > 0) ||
+          (!!rule?.solarTermLimit && rule.solarTermLimit > 0) ||
+          (!!rule?.periodCapAmount && rule.periodCapAmount > 0) ||
+          (!!rule?.remindAdvanceDays && rule.remindAdvanceDays > 0);
 
-      const rule = prev.rules.find((r) => r.id === cleanUpdated.ruleId);
-      const hasAnyCap =
-        (!!rule?.monthlyLimit && rule.monthlyLimit > 0) ||
-        (!!rule?.weeklyLimit && rule.weeklyLimit > 0) ||
-        (!!rule?.solarTermLimit && rule.solarTermLimit > 0) ||
-        (!!rule?.periodCapAmount && rule.periodCapAmount > 0) ||
-        (!!rule?.remindAdvanceDays && rule.remindAdvanceDays > 0);
+        // Run limit/cap evaluation both when completing AND when reverting a completed task
+        const shouldEvaluatePeriod =
+          skipRestOfPeriod || (hasAnyCap && (cleanUpdated.status === 'done' || prevStatus === 'done'));
 
-      // Run limit/cap evaluation both when completing AND when reverting a completed task
-      const shouldEvaluatePeriod =
-        skipRestOfPeriod || (hasAnyCap && (cleanUpdated.status === 'done' || prevStatus === 'done'));
+        if (shouldEvaluatePeriod) {
+          nextData = skipFutureMonthlyLimitRecords(
+            nextData,
+            cleanUpdated.ruleId,
+            cleanUpdated.date,
+            cleanUpdated.targetDate
+          );
+        }
 
-      if (shouldEvaluatePeriod) {
-        nextData = skipFutureMonthlyLimitRecords(
-          nextData,
-          cleanUpdated.ruleId,
-          cleanUpdated.date,
-          cleanUpdated.targetDate
-        );
-      } else {
+        // Optional: when user cancels a task and chooses to also suspend its parent rule
+        if (cleanUpdated.status === 'canceled' && suspendRuleOptions && rule) {
+          const suspendedRule: TaskRule = {
+            ...rule,
+            active: false,
+            suspendedUntil: suspendRuleOptions.suspendedUntil?.trim() || undefined,
+            suspendReason: suspendRuleOptions.suspendReason?.trim() || undefined,
+            updatedAt: new Date().toISOString(),
+          };
+          const { updatedData, removedPendingCount } = syncRuleToPendingRecords(nextData, suspendedRule);
+          const untilTip = suspendedRule.suspendedUntil ? `至 ${suspendedRule.suspendedUntil.slice(5)} 自动恢复` : '后续不再自动提醒';
+          const cleanedTip = removedPendingCount > 0 ? `，已清理 ${removedPendingCount} 条待办` : '';
+          setUndoState({
+            label: `已取消「${updated.name}」并挂起所属规则（${untilTip}${cleanedTip}）`,
+            prevRecords: prev.records,
+            prevRules: prev.rules,
+          });
+          return updatedData;
+        }
+
         saveDataToLocalStorage(nextData);
-      }
-
-      return nextData;
-    });
-  }, []);
+        setUndoState({ label: actionLabel, prevRecords: prev.records });
+        return nextData;
+      });
+    },
+    []
+  );
 
   // One-click skip rest of period
   const handleSkipMonthRemaining = useCallback((ruleId: string, fromDate: string) => {
@@ -212,11 +240,18 @@ export default function App() {
       if (!prev) return prev;
 
       if (firstStatus === 'deferred') {
-        const { updatedData, createdCount, alreadyExistedCount } = deferRecordsToNextDay(prev, updatedList);
+        const { updatedData, createdCount, alreadyExistedCount, noNextDateCount } = deferRecordsToNextDay(
+          prev,
+          updatedList
+        );
+        const parts: string[] = [];
+        if (createdCount > 0) parts.push(`新建 ${createdCount} 条明日盯盘提醒`);
+        if (alreadyExistedCount > 0) parts.push(`${alreadyExistedCount} 条明日已有未重复`);
+        if (noNextDateCount > 0) parts.push(`${noNextDateCount} 条已至结束日期`);
         const label =
-          alreadyExistedCount > 0
-            ? `已批量顺延 ${updatedList.length} 项（新建 ${createdCount} 条明日提醒，${alreadyExistedCount} 条明日已有未重复）`
-            : `已批量顺延 ${updatedList.length} 项并创建明日提醒`;
+          parts.length > 0
+            ? `已批量设为明日再试 ${updatedList.length} 项（${parts.join('，')}）`
+            : `已批量设为明日再试 ${updatedList.length} 项`;
         setUndoState({ label, prevRecords: prev.records });
         return updatedData;
       }
@@ -282,15 +317,17 @@ export default function App() {
     });
   }, []);
 
-  // Undo last record status operation
+  // Undo last record status operation (and any paired rule suspension)
   const handleUndoLastAction = useCallback(() => {
     if (!undoState) return;
     const snapshotRecords = undoState.prevRecords;
+    const snapshotRules = undoState.prevRules;
     setData((prev) => {
       if (!prev) return prev;
       const restored: AppDataBackup = {
         ...prev,
         records: snapshotRecords,
+        ...(snapshotRules ? { rules: snapshotRules } : {}),
       };
       saveDataToLocalStorage(restored);
       return restored;

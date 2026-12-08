@@ -41,6 +41,8 @@ export interface TaskRule {
   periodCapScope?: 'week' | 'month' | 'solarTerm' | 'total'; // 累计封顶周期范围：自然周 / 自然月 / 每个节气 / 规则总计
   priority: PriorityType;
   active: boolean;
+  suspendedUntil?: string; // YYYY-MM-DD (挂起恢复日期：在此日期前保持挂起，到达该日自动恢复生效；为空则需手动恢复)
+  suspendReason?: string;  // 挂起原因备注（选填）
   timeSensitive?: boolean; // 是否时间敏感（如特定时间点抢券/限时活动，列表将优先置顶提醒）
   monthlyLimit?: number; // 自然月内最多完成次数 (例: 1 表示当月做满 1 次后后续自动免提醒)
   weeklyLimit?: number;  // 自然周内最多完成次数 (例: 1 表示本周做满 1 次后本周后续触发日自动免提醒)
@@ -80,8 +82,8 @@ export interface TaskRecord {
   solarTermLimitReached?: boolean; // 当期节气已达完成次数上限
   advanceDoneSkipped?: boolean; // 已在提前提醒期间完成，本轮后续免提醒
   capReachedSkipped?: boolean; // 已达周期优惠封顶金额，本周期后续免提醒
-  deferredToDate?: string; // 当日不可执行时顺延到的次日日期 (YYYY-MM-DD)
-  deferredFromDate?: string; // 由前一日顺延而来的来源日期 (YYYY-MM-DD)
+  deferredToDate?: string; // 模糊日期盯盘：今日暂不可执行时顺延到的明日日期 (YYYY-MM-DD)
+  deferredFromDate?: string; // 模糊日期盯盘：由前一日「明日再试」顺延而来的来源日期 (YYYY-MM-DD)
   createdAt?: string;
 }
 

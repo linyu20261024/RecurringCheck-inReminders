@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { TaskRecord, TaskRule } from '../types';
-import { evaluateFormula, getRulePeriodCapUsage, addDays } from '../services/dataStorage';
-import { X, CheckCircle2, Calculator, AlertCircle, Ban, Clock, Bell, ShieldCheck, RotateCcw, CalendarClock } from 'lucide-react';
+import { evaluateFormula, getRulePeriodCapUsage, getNextRetryDateForRule, addDays } from '../services/dataStorage';
+import { X, CheckCircle2, Calculator, AlertCircle, Ban, Clock, Bell, ShieldCheck, RotateCcw, CalendarClock, PauseCircle } from 'lucide-react';
 
 interface QuickCheckInModalProps {
   record: TaskRecord;
@@ -9,7 +9,11 @@ interface QuickCheckInModalProps {
   allRecords?: TaskRecord[];
   isOpen: boolean;
   onClose: () => void;
-  onSave: (updatedRecord: TaskRecord, skipRestOfMonth?: boolean) => void;
+  onSave: (
+    updatedRecord: TaskRecord,
+    skipRestOfMonth?: boolean,
+    suspendRuleOptions?: { suspendedUntil?: string; suspendReason?: string }
+  ) => void;
 }
 
 export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
@@ -32,6 +36,8 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
   const [notes, setNotes] = useState<string>(record.notes || '');
   const [status, setStatus] = useState<TaskRecord['status']>(record.status || 'done');
   const [skipRestOfMonth, setSkipRestOfMonth] = useState<boolean>(true);
+  const [suspendRuleOnCancel, setSuspendRuleOnCancel] = useState<boolean>(false);
+  const [suspendUntilDate, setSuspendUntilDate] = useState<string>('');
 
   // Update input if record changes
   useEffect(() => {
@@ -40,6 +46,8 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
     setNotes(record.notes || '');
     setStatus(record.status === 'pending' ? 'done' : record.status);
     setSkipRestOfMonth(true);
+    setSuspendRuleOnCancel(false);
+    setSuspendUntilDate('');
   }, [record]);
 
   const capUsage = useMemo(() => {
@@ -54,9 +62,10 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
     return Math.max(0, Math.round((capUsage.remainingAmount + priorContribution) * 100) / 100);
   }, [capUsage, record.status, record.actual]);
 
-  const nextDateStr = useMemo(() => addDays(record.date, 1), [record.date]);
+  const nextRetryInfo = useMemo(() => getNextRetryDateForRule(rule, record.date), [rule, record.date]);
+  const nextDateStr = nextRetryInfo.nextDate;
   const existingNextDayRecord = useMemo(() => {
-    if (!allRecords) return undefined;
+    if (!allRecords || !nextDateStr) return undefined;
     return allRecords.find((r) => r.ruleId === record.ruleId && r.date === nextDateStr);
   }, [allRecords, record.ruleId, nextDateStr]);
 
@@ -125,7 +134,10 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
       record.advanceDoneSkipped ||
       record.capReachedSkipped
     );
-    const isAutoDeferMsg = /^今日不可执行，已顺延至 \d{4}-\d{2}-\d{2}$/.test(formulaExpr.trim());
+    const isAutoDeferMsg =
+      /^今日未开放\/不可执行，已顺延至明日 \d{4}-\d{2}-\d{2} 盯盘$/.test(formulaExpr.trim()) ||
+      /^今日不可执行，已顺延至 \d{4}-\d{2}-\d{2}$/.test(formulaExpr.trim()) ||
+      /^今日不可执行（.*）$/.test(formulaExpr.trim());
     const cleanedFeedback =
       isRestoringPending && (hasAutoSkipFlag || isAutoDeferMsg) && formulaExpr.trim() === (record.feedback || '').trim()
         ? ''
@@ -145,7 +157,7 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
       notes: notes.trim(),
       completedAt: status === 'done' ? (shouldRefreshCompletedAt ? now : record.completedAt) : undefined,
       received: status === 'done' && cleanNum > 0,
-      ...(status === 'deferred' ? { deferredToDate: nextDateStr } : {}),
+      ...(status === 'deferred' ? { deferredToDate: nextDateStr || undefined } : {}),
       ...(isRestoringPending
         ? {
             monthlyLimitReached: false,
@@ -164,7 +176,14 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
         (!!rule?.solarTermLimit && rule.solarTermLimit > 0) ||
         (!!rule?.periodCapAmount && rule.periodCapAmount > 0) ||
         (!!rule?.remindAdvanceDays && rule.remindAdvanceDays > 0));
-    onSave(updated, shouldAutoSkip ? skipRestOfMonth : false);
+    const suspendRuleOptions =
+      status === 'canceled' && suspendRuleOnCancel && rule
+        ? {
+            suspendedUntil: suspendUntilDate.trim() || undefined,
+            suspendReason: notes.trim() || `在 ${record.date} 取消任务并挂起规则`,
+          }
+        : undefined;
+    onSave(updated, shouldAutoSkip ? skipRestOfMonth : false, suspendRuleOptions);
     onClose();
   };
 
@@ -386,7 +405,7 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
                 }`}
               >
                 <CalendarClock className="w-3.5 h-3.5" />
-                今日不可执行
+                明日再试
               </button>
               <button
                 type="button"
@@ -415,23 +434,79 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
             </div>
             {status === 'pending' && record.status !== 'pending' && (
               <p className="mt-1.5 text-[11px] text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                将恢复此任务为「待办提醒」状态并清零本次已记收益；若此前触发过周期免提醒或已顺延至明日，相关自动记录也将一并整理恢复。
+                将恢复此任务为「待办提醒」状态并清零本次已记收益；若此前触发过周期免提醒或已顺延至明日盯盘，相关自动记录也将一并整理恢复。
               </p>
             )}
             {status === 'deferred' && (
               <div className="mt-1.5 text-[11px] text-violet-800 bg-violet-50 border border-violet-200 rounded-lg px-2.5 py-1.5 leading-relaxed flex items-start gap-1.5">
                 <CalendarClock className="w-3.5 h-3.5 text-violet-600 shrink-0 mt-0.5" />
                 <div>
-                  {existingNextDayRecord ? (
+                  {!nextDateStr ? (
                     <span>
-                      适用模糊日期/暂未开放活动：今日标为不可执行；检测到次日（<strong>{nextDateStr}</strong>）已存在该任务记录，本次<strong>不会重复创建</strong>。
+                      已至该规则结束日期（<strong>{rule?.endDate}</strong>），无明日排期；本次仅将今日标为不可执行（收益记 0），不会创建明日提醒。
+                    </span>
+                  ) : existingNextDayRecord ? (
+                    <span>
+                      <strong>【模糊日期盯盘】</strong>今天未开放/暂不可办；检测到明日（<strong>{nextDateStr}</strong>）已存在该任务记录，本次<strong>不会重复创建</strong>。
                     </span>
                   ) : (
                     <span>
-                      适用模糊日期/暂未开放活动：今日标为不可执行（收益记 0），并立即自动创建次日（<strong>{nextDateStr}</strong>）的待办提醒。
+                      <strong>【模糊日期盯盘】</strong>无视周/月原有排期，强制在明日（<strong>{nextDateStr}</strong>）继续提醒看一眼（收益记 0）；后续某天开放做完后配合周期限次/封顶即可自动免提醒。
                     </span>
                   )}
                 </div>
+              </div>
+            )}
+            {status === 'skipped' && (
+              <p className="mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-relaxed">
+                <strong>【放弃本期】</strong>仅主观跳过今日这一轮（收益记 0），不顺延至明天，静待规则下个正常周期（如周/月排期）再提醒。
+              </p>
+            )}
+            {status === 'canceled' && (
+              <div className="mt-1.5 space-y-2 text-[11px] text-rose-900 bg-rose-50/80 border border-rose-200 rounded-lg px-2.5 py-2 leading-relaxed">
+                <div className="flex items-start gap-1.5">
+                  <Ban className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                  <span>
+                    标为「已取消」表示本场活动取消或作废（收益记 0）。若该规则本身已暂停/停办，可下方一键同步挂起规则以免后续反复提醒：
+                  </span>
+                </div>
+                {rule && (
+                  <div className="pt-1 border-t border-rose-200/70 space-y-1.5">
+                    <label className="flex items-start gap-2 cursor-pointer font-semibold text-rose-950">
+                      <input
+                        type="checkbox"
+                        checked={suspendRuleOnCancel}
+                        onChange={(e) => setSuspendRuleOnCancel(e.target.checked)}
+                        className="mt-0.5 rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                      />
+                      <span className="flex items-center gap-1">
+                        <PauseCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        同时挂起所属周期规则（保留历史，后续不再提醒，可在规则库随时恢复）
+                      </span>
+                    </label>
+                    {suspendRuleOnCancel && (
+                      <div className="pl-5 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-rose-700 font-medium">自动恢复日（留空则长期挂起）：</span>
+                        <input
+                          type="date"
+                          value={suspendUntilDate}
+                          min={addDays(record.date, 1)}
+                          onChange={(e) => setSuspendUntilDate(e.target.value)}
+                          className="bg-white border border-rose-200 rounded-lg px-2 py-0.5 text-[11px] text-slate-700 focus:outline-hidden focus:ring-1 focus:ring-rose-400"
+                        />
+                        {suspendUntilDate && (
+                          <button
+                            type="button"
+                            onClick={() => setSuspendUntilDate('')}
+                            className="text-[10px] text-rose-600 hover:underline"
+                          >
+                            改为手动恢复
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -576,8 +651,12 @@ export const QuickCheckInModal: React.FC<QuickCheckInModalProps> = ({
             {status === 'pending' && record.status !== 'pending'
               ? '确认恢复待提醒'
               : status === 'deferred'
-                ? '确认顺延至明日'
-                : '确认提交打卡'}
+                ? nextDateStr
+                  ? '确认明日再试'
+                  : '确认标为不可执行'
+                : status === 'canceled' && suspendRuleOnCancel
+                  ? '确认取消并挂起规则'
+                  : '确认提交打卡'}
           </button>
         </div>
       </div>

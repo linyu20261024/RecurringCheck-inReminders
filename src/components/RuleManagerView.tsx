@@ -16,6 +16,8 @@ import {
   Moon,
   Bell,
   Copy,
+  PauseCircle,
+  PlayCircle,
 } from 'lucide-react';
 import {
   ALL_SOLAR_TERMS,
@@ -112,6 +114,13 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
 
   // Delete confirmation state
   const [deleteTargetRule, setDeleteTargetRule] = useState<TaskRule | null>(null);
+
+  // Suspend (挂起) modal state
+  const [suspendTargetRule, setSuspendTargetRule] = useState<TaskRule | null>(null);
+  const [suspendMode, setSuspendMode] = useState<'indefinite' | 'until'>('indefinite');
+  const [suspendUntilInput, setSuspendUntilInput] = useState<string>('');
+  const [suspendReasonInput, setSuspendReasonInput] = useState<string>('');
+  const [suspendError, setSuspendError] = useState<string | null>(null);
 
   // Platforms list
   const platformsList = useMemo(() => {
@@ -537,17 +546,63 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
     setIsModalOpen(false);
   };
 
+  const handleOpenSuspendModal = (rule: TaskRule) => {
+    setSuspendTargetRule(rule);
+    setSuspendMode(rule.suspendedUntil && rule.suspendedUntil > realTodayStr ? 'until' : 'indefinite');
+    setSuspendUntilInput(
+      rule.suspendedUntil && rule.suspendedUntil > realTodayStr ? rule.suspendedUntil : addDays(realTodayStr, 7)
+    );
+    setSuspendReasonInput(rule.suspendReason || '');
+    setSuspendError(null);
+  };
+
+  const handleResumeRule = (rule: TaskRule) => {
+    onUpdateRule({
+      ...rule,
+      active: true,
+      suspendedUntil: undefined,
+      suspendReason: undefined,
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  const confirmSuspendRule = () => {
+    if (!suspendTargetRule) return;
+    let finalUntil: string | undefined;
+    if (suspendMode === 'until') {
+      const cleanDate = suspendUntilInput.trim();
+      if (!cleanDate) {
+        setSuspendError('请选择自动恢复日期，或切换为「手动恢复前一直挂起」');
+        return;
+      }
+      if (cleanDate <= realTodayStr) {
+        setSuspendError(`自动恢复日期需晚于今日（${realTodayStr}）`);
+        return;
+      }
+      finalUntil = cleanDate;
+    }
+
+    onUpdateRule({
+      ...suspendTargetRule,
+      active: false,
+      suspendedUntil: finalUntil,
+      suspendReason: suspendReasonInput.trim() || undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    setSuspendTargetRule(null);
+  };
+
   const toggleRuleActive = (rule: TaskRule) => {
     const lifecycle = getRuleLifecycleStatus(rule, realTodayStr);
     if (lifecycle === 'expired') {
       handleOpenEditModal(rule);
       return;
     }
-    onUpdateRule({
-      ...rule,
-      active: !rule.active,
-      updatedAt: new Date().toISOString(),
-    });
+    if (lifecycle === 'paused') {
+      handleResumeRule(rule);
+      return;
+    }
+    handleOpenSuspendModal(rule);
   };
 
   const renderStatusBadge = (rule: TaskRule, compact = false) => {
@@ -571,7 +626,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
           type="button"
           onClick={() => toggleRuleActive(rule)}
           className={`${sizeCls} font-semibold rounded-lg transition-colors bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100`}
-          title={`未到开始日期 (${rule.startDate})，点击可暂停`}
+          title={`未到开始日期 (${rule.startDate})，点击可挂起`}
         >
           待生效
         </button>
@@ -582,10 +637,14 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
         <button
           type="button"
           onClick={() => toggleRuleActive(rule)}
-          className={`${sizeCls} font-semibold rounded-lg transition-colors bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200`}
-          title="已手动暂停，点击恢复启用"
+          className={`${sizeCls} font-semibold rounded-lg transition-colors bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100`}
+          title={
+            rule.suspendedUntil
+              ? `已挂起至 ${rule.suspendedUntil} 自动恢复，点击可立即恢复`
+              : '已手动挂起，点击立即恢复启用'
+          }
         >
-          已暂停
+          已挂起
         </button>
       );
     }
@@ -594,7 +653,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
         type="button"
         onClick={() => toggleRuleActive(rule)}
         className={`${sizeCls} font-semibold rounded-lg transition-colors bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100`}
-        title="规则生效中，点击可暂停"
+        title="规则生效中，点击可挂起"
       >
         生效中
       </button>
@@ -616,6 +675,18 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
       (r) => r.ruleId === deleteTargetRule.id && r.status === 'pending' && r.date >= currentDate
     ).length;
   }, [deleteTargetRule, records, currentDate]);
+
+  // Count pending records affected by suspending a rule
+  const pendingRecordsToSuspendCount = useMemo(() => {
+    if (!suspendTargetRule) return 0;
+    return records.filter((r) => {
+      if (r.ruleId !== suspendTargetRule.id || r.status !== 'pending') return false;
+      if (suspendMode === 'until' && suspendUntilInput) {
+        return r.date >= realTodayStr && r.date < suspendUntilInput;
+      }
+      return true;
+    }).length;
+  }, [suspendTargetRule, suspendMode, suspendUntilInput, records, realTodayStr]);
 
   const confirmDelete = () => {
     if (!deleteTargetRule) return;
@@ -660,7 +731,7 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
               { key: 'active', label: `生效中 (${statusCounts.active})`, activeCls: 'bg-emerald-600 text-white' },
               { key: 'expired', label: `已过期 (${statusCounts.expired})`, activeCls: 'bg-rose-600 text-white' },
               { key: 'upcoming', label: `待生效 (${statusCounts.upcoming})`, activeCls: 'bg-sky-600 text-white' },
-              { key: 'paused', label: `已暂停 (${statusCounts.paused})`, activeCls: 'bg-slate-600 text-white' },
+              { key: 'paused', label: `已挂起 (${statusCounts.paused})`, activeCls: 'bg-amber-600 text-white' },
             ] as const
           ).map((item) => {
             if (item.key !== 'all' && item.key !== 'active' && item.key !== 'expired' && statusCounts[item.key] === 0) {
@@ -880,6 +951,16 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                         </span>
                       </div>
 
+                      {/* Suspend info */}
+                      {lifecycle === 'paused' && (r.suspendedUntil || r.suspendReason) && (
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[10px] text-amber-800 bg-amber-50/90 border border-amber-200/80 rounded-lg px-2 py-0.5">
+                          <PauseCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                          {r.suspendedUntil && <span>挂起至 {r.suspendedUntil} 自动恢复</span>}
+                          {r.suspendedUntil && r.suspendReason && <span>·</span>}
+                          {r.suspendReason && <span className="truncate max-w-[200px]">原因: {r.suspendReason}</span>}
+                        </div>
+                      )}
+
                       {/* Path */}
                       {r.path && (
                         <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
@@ -906,7 +987,27 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100/80 gap-2">
                     {renderStatusBadge(r, true)}
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      {lifecycle !== 'expired' &&
+                        (lifecycle === 'paused' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleResumeRule(r)}
+                            className="px-2.5 py-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg text-xs font-semibold border border-emerald-200 flex items-center gap-1"
+                          >
+                            <PlayCircle className="w-3 h-3" />
+                            恢复
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSuspendModal(r)}
+                            className="px-2.5 py-1.5 text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg text-xs font-semibold border border-amber-200 flex items-center gap-1"
+                          >
+                            <PauseCircle className="w-3 h-3" />
+                            挂起
+                          </button>
+                        ))}
                       <button
                         type="button"
                         onClick={() => handleOpenCopyModal(r)}
@@ -1027,10 +1128,16 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400">
+                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 flex-wrap">
                           <span>{r.category}</span>
                           {r.priority === '高' && (
                             <span className="text-rose-600 font-semibold">· 高优先级</span>
+                          )}
+                          {lifecycle === 'paused' && r.suspendedUntil && (
+                            <span className="text-amber-700 font-semibold">· 挂起至 {r.suspendedUntil.slice(5)} 自动恢复</span>
+                          )}
+                          {lifecycle === 'paused' && r.suspendReason && (
+                            <span className="text-amber-700">· {r.suspendReason}</span>
                           )}
                         </div>
                       </td>
@@ -1093,6 +1200,28 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
+                          {lifecycle !== 'expired' &&
+                            (lifecycle === 'paused' ? (
+                              <button
+                                type="button"
+                                onClick={() => handleResumeRule(r)}
+                                className="px-2 py-1 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors text-[11px] font-semibold flex items-center gap-1 border border-emerald-200/80"
+                                title="立即解除挂起，恢复正常提醒"
+                              >
+                                <PlayCircle className="w-3.5 h-3.5" />
+                                <span>恢复</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenSuspendModal(r)}
+                                className="px-2 py-1 text-amber-700 hover:bg-amber-50 rounded-lg transition-colors text-[11px] font-semibold flex items-center gap-1"
+                                title="暂时挂起此规则（保留历史数据，暂停后续提醒）"
+                              >
+                                <PauseCircle className="w-3.5 h-3.5" />
+                                <span>挂起</span>
+                              </button>
+                            ))}
                           <button
                             type="button"
                             onClick={() => handleOpenCopyModal(r)}
@@ -1129,6 +1258,155 @@ export const RuleManagerView: React.FC<RuleManagerViewProps> = ({
           </>
         )}
       </div>
+
+      {/* Suspend Rule Configuration Modal */}
+      {suspendTargetRule && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200 animate-in slide-in-from-bottom sm:zoom-in-95">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-amber-50/60">
+              <div className="flex items-center gap-2 text-amber-800">
+                <PauseCircle className="w-5 h-5 shrink-0 text-amber-600" />
+                <h3 className="text-sm font-bold">挂起规则（暂停提醒）</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSuspendTargetRule(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 sm:p-5 space-y-3.5">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                即将挂起规则 <strong className="text-slate-800 font-bold">「{suspendTargetRule.name}」</strong>
+                （{suspendTargetRule.platform}）。挂起期间不会删除规则与历史收益，仅暂停生成待办提醒。
+              </p>
+
+              {/* Suspend Mode */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">挂起时长与恢复方式</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSuspendMode('indefinite');
+                      setSuspendError(null);
+                    }}
+                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                      suspendMode === 'indefinite'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    手动恢复前一直挂起
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSuspendMode('until');
+                      setSuspendError(null);
+                    }}
+                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                      suspendMode === 'until'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    定时挂起（自动恢复）
+                  </button>
+                </div>
+
+                {suspendMode === 'until' && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-medium text-slate-600">自动恢复日期:</span>
+                      <input
+                        type="date"
+                        value={suspendUntilInput}
+                        min={addDays(realTodayStr, 1)}
+                        onChange={(e) => {
+                          setSuspendUntilInput(e.target.value);
+                          setSuspendError(null);
+                        }}
+                        className="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-amber-500"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {[
+                        { label: '挂起3天', days: 3 },
+                        { label: '挂起7天', days: 7 },
+                        { label: '挂起30天', days: 30 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.days}
+                          type="button"
+                          onClick={() => {
+                            setSuspendUntilInput(addDays(realTodayStr, preset.days));
+                            setSuspendError(null);
+                          }}
+                          className="px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] font-medium text-slate-600 hover:border-amber-300 hover:text-amber-700"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const d = new Date(`${realTodayStr}T12:00:00`);
+                          d.setMonth(d.getMonth() + 1, 1);
+                          setSuspendUntilInput(formatDate(d));
+                          setSuspendError(null);
+                        }}
+                        className="px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] font-medium text-slate-600 hover:border-amber-300 hover:text-amber-700"
+                      >
+                        至下月1日
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Reason */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">挂起原因（选填）</label>
+                <input
+                  type="text"
+                  value={suspendReasonInput}
+                  onChange={(e) => setSuspendReasonInput(e.target.value)}
+                  placeholder="例：活动临时下线、系统维护、名额暂满..."
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-amber-500"
+                />
+              </div>
+
+              {suspendError && (
+                <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                  {suspendError}
+                </div>
+              )}
+
+              <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-900 leading-relaxed">
+                • 本次挂起将自动清理挂期内的 <strong>{pendingRecordsToSuspendCount} 条未完成待办</strong>，历史已完成收益完整保留；之后随时可在规则库点击「恢复」。
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSuspendTargetRule(null)}
+                className="px-4 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={confirmSuspendRule}
+                className="px-5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs"
+              >
+                确认挂起规则
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Rule Confirmation Dialog */}
       {deleteTargetRule && (

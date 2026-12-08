@@ -124,6 +124,8 @@ export function normalizeBackupData(raw: unknown): AppDataBackup {
             : undefined,
       priority: r.priority || '中',
       active: r.active !== false,
+      suspendedUntil: typeof r.suspendedUntil === 'string' && r.suspendedUntil.trim() ? r.suspendedUntil.trim() : undefined,
+      suspendReason: typeof r.suspendReason === 'string' && r.suspendReason.trim() ? r.suspendReason.trim() : undefined,
       monthlyLimit: typeof r.monthlyLimit === 'number' && r.monthlyLimit > 0 ? r.monthlyLimit : undefined,
       weeklyLimit: typeof r.weeklyLimit === 'number' && r.weeklyLimit > 0 ? r.weeklyLimit : undefined,
       solarTermLimit: typeof r.solarTermLimit === 'number' && r.solarTermLimit > 0 ? r.solarTermLimit : undefined,
@@ -205,8 +207,8 @@ export function syncRuleToPendingRecords(
       }
 
       if (rec.status === 'pending') {
-        // If rule became inactive, prune pending record
-        if (!updatedRule.active) {
+        // If rule is inactive or suspended on rec.date, prune pending record
+        if (isRuleSuspendedOnDate(updatedRule, rec.date)) {
           removedPendingCount++;
           continue;
         }
@@ -606,7 +608,7 @@ export function getRuleScheduleMatchForDate(
   dateStr: string,
   existingRecords?: TaskRecord[]
 ): RuleScheduleMatch {
-  if (!rule.active) return { matched: false };
+  if (isRuleSuspendedOnDate(rule, dateStr)) return { matched: false };
   if (rule.startDate && dateStr < rule.startDate) return { matched: false };
   if (rule.endDate && dateStr > rule.endDate) return { matched: false };
 
@@ -966,10 +968,25 @@ export function skipFutureMonthlyLimitRecords(
 export type RuleLifecycleStatus = 'active' | 'expired' | 'upcoming' | 'paused';
 
 /**
+ * Check whether a rule is suspended (挂起) on a given YYYY-MM-DD date.
+ * - active === true -> not suspended
+ * - active === false && no suspendedUntil -> indefinitely suspended
+ * - active === false && suspendedUntil -> suspended while dateStr < suspendedUntil, auto-resumes on >= suspendedUntil
+ */
+export function isRuleSuspendedOnDate(rule: TaskRule, dateStr: string): boolean {
+  if (rule.active) return false;
+  const cleanUntil = rule.suspendedUntil?.trim() || '';
+  if (cleanUntil && dateStr >= cleanUntil) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Determine true rule status against a reference date (defaults to today):
  * - 'expired': endDate < refDate, OR 'once' rule whose startDate < refDate
- * - 'paused': manually disabled (active === false) while not time-expired
- * - 'upcoming': active === true and startDate > refDate
+ * - 'paused': suspended on refDate (active === false and before optional suspendedUntil)
+ * - 'upcoming': not suspended and startDate > refDate
  * - 'active': currently within effective date window and enabled
  */
 export function getRuleLifecycleStatus(rule: TaskRule, referenceDate?: string): RuleLifecycleStatus {
@@ -983,7 +1000,7 @@ export function getRuleLifecycleStatus(rule: TaskRule, referenceDate?: string): 
   if (rule.frequency === 'once' && cleanStart && cleanStart < today) {
     return 'expired';
   }
-  if (!rule.active) {
+  if (isRuleSuspendedOnDate(rule, today)) {
     return 'paused';
   }
   if (cleanStart && cleanStart > today) {
@@ -992,16 +1009,51 @@ export function getRuleLifecycleStatus(rule: TaskRule, referenceDate?: string): 
   return 'active';
 }
 
+export interface NextRetryDateResult {
+  nextDate: string | null;
+  reason: 'tomorrow' | 'ended';
+}
+
 /**
- * Mark given record(s) as 'deferred' (今日不可执行) and create a 'pending' reminder
- * for the next day (date + 1) ONLY if no record for (ruleId, nextDate) already exists.
+ * Determine tomorrow's retry date (`fromDateStr + 1`) for fuzzy-date / not-yet-open tasks ("明日再试").
+ * Ignores weekly/monthly recurrence gaps intentionally so users can monitor daily until open,
+ * while strictly respecting `rule.endDate` so no expired reminder is generated.
+ */
+export function getNextRetryDateForRule(
+  rule: TaskRule | undefined,
+  fromDateStr: string
+): NextRetryDateResult {
+  const tomorrow = addDays(fromDateStr, 1);
+  const cleanEnd = rule?.endDate?.trim() || '';
+  if (cleanEnd && tomorrow > cleanEnd) {
+    return { nextDate: null, reason: 'ended' };
+  }
+  return { nextDate: tomorrow, reason: 'tomorrow' };
+}
+
+/**
+ * Mark given record(s) as 'deferred' (明日再试：模糊日期盯盘专用) and create a 'pending' reminder
+ * for tomorrow (date + 1) regardless of weekly/monthly schedule, ONLY if not past rule.endDate
+ * and no record for (ruleId, nextDate) already exists.
  */
 export function deferRecordsToNextDay(
   data: AppDataBackup,
   recordsToDefer: TaskRecord[]
-): { updatedData: AppDataBackup; createdCount: number; alreadyExistedCount: number; lastNextDate: string } {
+): {
+  updatedData: AppDataBackup;
+  createdCount: number;
+  alreadyExistedCount: number;
+  noNextDateCount: number;
+  lastNextDate: string;
+} {
   if (recordsToDefer.length === 0) {
-    return { updatedData: data, createdCount: 0, alreadyExistedCount: 0, lastNextDate: '' };
+    return {
+      updatedData: data,
+      createdCount: 0,
+      alreadyExistedCount: 0,
+      noNextDateCount: 0,
+      lastNextDate: '',
+    };
   }
 
   const ruleMap = new Map<string, TaskRule>();
@@ -1014,15 +1066,46 @@ export function deferRecordsToNextDay(
     existingPairKeys.add(`${r.ruleId}__${r.date}`);
   });
 
+  const workingRecords = data.records.map((r) => {
+    if (recordsToDefer.some((d) => d.id === r.id)) {
+      return { ...r, status: 'deferred' as const, actual: 0 };
+    }
+    return r;
+  });
+
   const newlyCreatedRecords: TaskRecord[] = [];
   let createdCount = 0;
   let alreadyExistedCount = 0;
+  let noNextDateCount = 0;
   let lastNextDate = '';
 
   for (const sourceRec of recordsToDefer) {
-    const nextDate = addDays(sourceRec.date, 1);
-    lastNextDate = nextDate;
+    const rule = ruleMap.get(sourceRec.ruleId);
+    const { nextDate } = getNextRetryDateForRule(rule, sourceRec.date);
     const trimmedFeedback = (sourceRec.feedback || '').trim();
+
+    if (!nextDate) {
+      noNextDateCount += 1;
+      const deferredRec: TaskRecord = {
+        ...sourceRec,
+        status: 'deferred',
+        actual: 0,
+        received: false,
+        completedAt: undefined,
+        monthlyLimitReached: false,
+        weeklyLimitReached: false,
+        solarTermLimitReached: false,
+        advanceDoneSkipped: false,
+        capReachedSkipped: false,
+        deferredToDate: undefined,
+        feedback: trimmedFeedback || '今日不可执行（已至规则结束日期，无明日排期）',
+      };
+      updatedMap.set(deferredRec.id, deferredRec);
+      existingPairKeys.add(`${deferredRec.ruleId}__${deferredRec.date}`);
+      continue;
+    }
+
+    lastNextDate = nextDate;
 
     const deferredRec: TaskRecord = {
       ...sourceRec,
@@ -1036,7 +1119,7 @@ export function deferRecordsToNextDay(
       advanceDoneSkipped: false,
       capReachedSkipped: false,
       deferredToDate: nextDate,
-      feedback: trimmedFeedback || `今日不可执行，已顺延至 ${nextDate}`,
+      feedback: trimmedFeedback || `今日未开放/不可执行，已顺延至明日 ${nextDate} 盯盘`,
     };
     updatedMap.set(deferredRec.id, deferredRec);
     existingPairKeys.add(`${deferredRec.ruleId}__${deferredRec.date}`);
@@ -1047,7 +1130,7 @@ export function deferRecordsToNextDay(
       continue;
     }
 
-    const rule = ruleMap.get(sourceRec.ruleId);
+    const scheduleMatch = rule ? getRuleScheduleMatchForDate({ ...rule, active: true, suspendedUntil: undefined }, nextDate, workingRecords) : undefined;
     const nextRec: TaskRecord = {
       id: `${sourceRec.ruleId}_${nextDate}`,
       ruleId: sourceRec.ruleId,
@@ -1058,6 +1141,8 @@ export function deferRecordsToNextDay(
       time: rule?.time || sourceRec.time || '09:00',
       deadline: rule?.deadline || sourceRec.deadline || '23:59',
       timeSensitive: rule?.timeSensitive !== undefined ? !!rule.timeSensitive : !!sourceRec.timeSensitive,
+      targetDate: scheduleMatch?.matched ? scheduleMatch.targetDate : undefined,
+      daysUntilTarget: scheduleMatch?.matched ? scheduleMatch.daysUntilTarget : undefined,
       expected: sourceRec.expected ?? rule?.amount ?? 0,
       currency: rule?.currency || sourceRec.currency,
       status: 'pending',
@@ -1070,6 +1155,7 @@ export function deferRecordsToNextDay(
       createdAt: new Date().toISOString(),
     };
     newlyCreatedRecords.push(nextRec);
+    workingRecords.push(nextRec);
     existingPairKeys.add(nextPairKey);
     createdCount += 1;
   }
@@ -1082,6 +1168,8 @@ export function deferRecordsToNextDay(
   };
   saveDataToLocalStorage(updatedData);
 
-  return { updatedData, createdCount, alreadyExistedCount, lastNextDate };
+  return { updatedData, createdCount, alreadyExistedCount, noNextDateCount, lastNextDate };
 }
+
+export const deferRecordsToNextActivityDay = deferRecordsToNextDay;
 

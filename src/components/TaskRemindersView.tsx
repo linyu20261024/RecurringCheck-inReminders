@@ -1,6 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { TaskRecord, TaskRule, AppDataBackup } from '../types';
-import { getTodayString, formatGregorianYearlyText, getRulePeriodCapUsage } from '../services/dataStorage';
+import {
+  getTodayString,
+  formatGregorianYearlyText,
+  getRulePeriodCapUsage,
+  getNextRetryDateForRule,
+  NextRetryDateResult,
+} from '../services/dataStorage';
 import { getLunarDateInfo, getWeekDateRange, formatLunarScheduleText } from '../services/lunarCalendar';
 import { QuickCheckInModal } from './QuickCheckInModal';
 import {
@@ -33,7 +39,11 @@ interface TaskRemindersViewProps {
   data: AppDataBackup;
   currentDate: string; // YYYY-MM-DD
   onDateChange: (newDate: string) => void;
-  onUpdateRecord: (updatedRecord: TaskRecord, skipRestOfMonth?: boolean) => void;
+  onUpdateRecord: (
+    updatedRecord: TaskRecord,
+    skipRestOfMonth?: boolean,
+    suspendRuleOptions?: { suspendedUntil?: string; suspendReason?: string }
+  ) => void;
   onBatchUpdateRecords: (updatedRecords: TaskRecord[]) => void;
   onSkipMonthRemaining?: (ruleId: string, fromDate: string) => void;
   undoBanner?: { label: string } | null;
@@ -137,6 +147,18 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
   const todayRecords = useMemo(() => {
     return data.records.filter((r) => r.date === currentDate);
   }, [data.records, currentDate]);
+
+  // Precompute tomorrow retry info for each pending record on currentDate
+  const nextRetryDateMap = useMemo(() => {
+    const map = new Map<string, NextRetryDateResult>();
+    todayRecords.forEach((rec) => {
+      if (rec.status === 'pending') {
+        const rule = rulesMap.get(rec.ruleId);
+        map.set(rec.id, getNextRetryDateForRule(rule, rec.date));
+      }
+    });
+    return map;
+  }, [todayRecords, rulesMap]);
 
   // Helper to determine if a record is time-sensitive (checks record or fallback to rule)
   const isRecordTimeSensitive = (rec: TaskRecord): boolean => {
@@ -315,7 +337,10 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
       rec.advanceDoneSkipped ||
       rec.capReachedSkipped
     );
-    const hasAutoDeferFeedback = /^今日不可执行，已顺延至 \d{4}-\d{2}-\d{2}$/.test((rec.feedback || '').trim());
+    const hasAutoDeferFeedback =
+      /^今日未开放\/不可执行，已顺延至明日 \d{4}-\d{2}-\d{2} 盯盘$/.test((rec.feedback || '').trim()) ||
+      /^今日不可执行，已顺延至 \d{4}-\d{2}-\d{2}$/.test((rec.feedback || '').trim()) ||
+      /^今日不可执行（.*）$/.test((rec.feedback || '').trim());
     return {
       ...rec,
       status: 'pending',
@@ -337,8 +362,8 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
     onUpdateRecord(buildRestoredPendingRecord(record), false);
   };
 
-  // One-tap defer to next day (今日不可执行 -> 自动顺延至明日)
-  const handleDeferToNextDay = (record: TaskRecord) => {
+  // One-tap defer to tomorrow (明日再试：模糊日期盯盘专用，无视周/月排期强推至明日)
+  const handleDeferToTomorrowRetry = (record: TaskRecord) => {
     onUpdateRecord(
       {
         ...record,
@@ -349,6 +374,13 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
       },
       false
     );
+  };
+
+  const getDeferButtonTitle = (nextInfo?: NextRetryDateResult): string => {
+    if (!nextInfo?.nextDate) {
+      return '今日暂不可执行（已至规则结束日期，无明日排期）';
+    }
+    return `模糊日期盯盘：今日暂未开放，无视周/月周期强推至明日 (${nextInfo.nextDate}) 继续提醒（已有则不重复）`;
   };
 
   // Quick 1-click single check-in toggle (pending -> done with actual=0 if unfilled; done/skipped/canceled -> pending)
@@ -601,7 +633,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              跳过/顺延 ({metrics.skipped})
+              跳过/再试 ({metrics.skipped})
             </button>
           </div>
 
@@ -742,7 +774,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                   className="px-2.5 py-1.5 sm:py-1 bg-violet-600 text-white rounded-lg text-xs font-semibold hover:bg-violet-700 transition-colors flex items-center gap-1"
                 >
                   <CalendarClock className="w-3 h-3" />
-                  批量顺延明日
+                  批量明日再试
                 </button>
                 <button
                   type="button"
@@ -1129,19 +1161,19 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                                 {isDeferred && (
                                   <span
                                     className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-0.5"
-                                    title={`今日不可执行，已自动顺延至 ${rec.deferredToDate || '明日'}`}
+                                    title={rec.deferredToDate ? `今日暂未开放，已顺延至明日 ${rec.deferredToDate} 盯盘` : '今日不可执行（已至规则结束日期，无明日排期）'}
                                   >
                                     <CalendarClock className="w-2.5 h-2.5 shrink-0" />
-                                    今日不可执行 · 已顺延至 {(rec.deferredToDate || '').slice(5) || '明日'}
+                                    {rec.deferredToDate ? `今日未开 · 明日(${rec.deferredToDate.slice(5)})再试` : '今日不可执行 · 无明日排期'}
                                   </span>
                                 )}
                                 {rec.deferredFromDate && (
                                   <span
                                     className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-50 text-violet-700 border border-violet-200 flex items-center gap-0.5"
-                                    title={`由 ${rec.deferredFromDate} 的「今日不可执行」顺延创建`}
+                                    title={`由 ${rec.deferredFromDate} 的「明日再试」顺延盯盘`}
                                   >
                                     <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
-                                    由 {rec.deferredFromDate.slice(5)} 顺延
+                                    由 {rec.deferredFromDate.slice(5)} 顺延盯盘
                                   </span>
                                 )}
                               </div>
@@ -1176,7 +1208,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                           </div>
 
                           {/* Bottom/Right: Desktop Yield & Fast Actions */}
-                          <div className="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0 pl-10 sm:pl-0">
+                          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 shrink-0 pl-10 sm:pl-0">
                             {/* Desktop Yield display */}
                             <div className="hidden sm:block text-right">
                               {rec.currency === 'CNY' ? (
@@ -1217,16 +1249,16 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               </button>
                             )}
 
-                            {/* One-tap Defer to Next Day button for pending tasks */}
+                            {/* One-tap Retry Tomorrow button for fuzzy-date pending tasks */}
                             {rec.status === 'pending' && (
                               <button
                                 type="button"
-                                onClick={() => handleDeferToNextDay(rec)}
+                                onClick={() => handleDeferToTomorrowRetry(rec)}
                                 className="px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 flex items-center gap-1 transition-colors shrink-0"
-                                title="今日暂不可执行：标记今日顺延，并自动创建明日待办（若明日已有则不重复创建）"
+                                title={getDeferButtonTitle(nextRetryDateMap.get(rec.id))}
                               >
                                 <CalendarClock className="w-3 h-3" />
-                                <span>顺延明日</span>
+                                <span>明日再试</span>
                               </button>
                             )}
 
@@ -1452,19 +1484,19 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                               {isDeferred && (
                                 <span
                                   className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-0.5"
-                                  title={`今日不可执行，已自动顺延至 ${rec.deferredToDate || '明日'}`}
+                                  title={rec.deferredToDate ? `今日暂未开放，已顺延至明日 ${rec.deferredToDate} 盯盘` : '今日不可执行（已至规则结束日期，无明日排期）'}
                                 >
                                   <CalendarClock className="w-2.5 h-2.5 shrink-0" />
-                                  今日不可执行 · 已顺延至 {(rec.deferredToDate || '').slice(5) || '明日'}
+                                  {rec.deferredToDate ? `今日未开 · 明日(${rec.deferredToDate.slice(5)})再试` : '今日不可执行 · 无明日排期'}
                                 </span>
                               )}
                               {rec.deferredFromDate && (
                                 <span
                                   className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-50 text-violet-700 border border-violet-200 flex items-center gap-0.5"
-                                  title={`由 ${rec.deferredFromDate} 的「今日不可执行」顺延创建`}
+                                  title={`由 ${rec.deferredFromDate} 的「明日再试」顺延盯盘`}
                                 >
                                   <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
-                                  由 {rec.deferredFromDate.slice(5)} 顺延
+                                  由 {rec.deferredFromDate.slice(5)} 顺延盯盘
                                 </span>
                               )}
                             </div>
@@ -1481,7 +1513,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-end gap-2 shrink-0 pl-10 sm:pl-0">
+                        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 pl-10 sm:pl-0">
                           <span
                             className={`hidden sm:inline text-xs font-semibold tabular-nums ${
                               isDone
@@ -1517,12 +1549,12 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                           {rec.status === 'pending' && (
                             <button
                               type="button"
-                              onClick={() => handleDeferToNextDay(rec)}
+                              onClick={() => handleDeferToTomorrowRetry(rec)}
                               className="px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 flex items-center gap-1 transition-colors shrink-0"
-                              title="今日暂不可执行：标记今日顺延，并自动创建明日待办（若明日已有则不重复创建）"
+                              title={getDeferButtonTitle(nextRetryDateMap.get(rec.id))}
                             >
                               <CalendarClock className="w-3 h-3" />
-                              <span>顺延明日</span>
+                              <span>明日再试</span>
                             </button>
                           )}
                           <button
@@ -1719,19 +1751,19 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                       {isDeferred && (
                         <span
                           className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-0.5"
-                          title={`今日不可执行，已自动顺延至 ${rec.deferredToDate || '明日'}`}
+                          title={rec.deferredToDate ? `今日暂未开放，已顺延至明日 ${rec.deferredToDate} 盯盘` : '今日不可执行（已至规则结束日期，无明日排期）'}
                         >
                           <CalendarClock className="w-2.5 h-2.5 shrink-0" />
-                          今日不可执行 · 已顺延至 {(rec.deferredToDate || '').slice(5) || '明日'}
+                          {rec.deferredToDate ? `今日未开 · 明日(${rec.deferredToDate.slice(5)})再试` : '今日不可执行 · 无明日排期'}
                         </span>
                       )}
                       {rec.deferredFromDate && (
                         <span
                           className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-violet-50 text-violet-700 border border-violet-200 flex items-center gap-0.5"
-                          title={`由 ${rec.deferredFromDate} 的「今日不可执行」顺延创建`}
+                          title={`由 ${rec.deferredFromDate} 的「明日再试」顺延盯盘`}
                         >
                           <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
-                          由 {rec.deferredFromDate.slice(5)} 顺延
+                          由 {rec.deferredFromDate.slice(5)} 顺延盯盘
                         </span>
                       )}
                     </div>
@@ -1746,7 +1778,7 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 shrink-0 pl-10 sm:pl-0">
+                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 pl-10 sm:pl-0">
                   <span
                     className={`hidden sm:inline text-xs font-bold tabular-nums ${
                       isDone
@@ -1782,12 +1814,12 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
                   {rec.status === 'pending' && (
                     <button
                       type="button"
-                      onClick={() => handleDeferToNextDay(rec)}
+                      onClick={() => handleDeferToTomorrowRetry(rec)}
                       className="px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 flex items-center gap-1 transition-colors shrink-0"
-                      title="今日暂不可执行：标记今日顺延，并自动创建明日待办（若明日已有则不重复创建）"
+                      title={getDeferButtonTitle(nextRetryDateMap.get(rec.id))}
                     >
                       <CalendarClock className="w-3 h-3" />
-                      <span>顺延明日</span>
+                      <span>明日再试</span>
                     </button>
                   )}
                   <button
