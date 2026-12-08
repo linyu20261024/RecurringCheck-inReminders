@@ -33,10 +33,18 @@ export default function App() {
   const [data, setData] = useState<AppDataBackup | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('tasks');
+  const [tasksResetSignal, setTasksResetSignal] = useState(0);
   const [currentDate, setCurrentDate] = useState<string>(() => getTodayString());
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [isOptimizationOpen, setIsOptimizationOpen] = useState(false);
   const [undoState, setUndoState] = useState<{ label: string; prevRecords: TaskRecord[]; prevRules?: TaskRule[] } | null>(null);
+
+  const handleTabChange = useCallback((tab: ActiveTab) => {
+    setActiveTab(tab);
+    if (tab === 'tasks') {
+      setTasksResetSignal((n) => n + 1);
+    }
+  }, []);
 
   // Load initial data on mount (defaults to empty unless user previously imported or saved)
   useEffect(() => {
@@ -401,7 +409,7 @@ export default function App() {
       {/* Top Navigation */}
       <Navbar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         pendingCount={pendingCountForToday}
         totalRulesCount={data?.rules.length || 0}
         totalRecordsCount={data?.records.length || 0}
@@ -418,6 +426,7 @@ export default function App() {
               <TaskRemindersView
                 data={data!}
                 currentDate={currentDate}
+                resetSignal={tasksResetSignal}
                 onDateChange={setCurrentDate}
                 onUpdateRecord={handleUpdateRecord}
                 onBatchUpdateRecords={handleBatchUpdateRecords}
@@ -425,7 +434,7 @@ export default function App() {
                 undoBanner={undoState ? { label: undoState.label } : null}
                 onUndoLastAction={handleUndoLastAction}
                 onDismissUndo={handleDismissUndo}
-                onNavigateToTab={(tab) => setActiveTab(tab as ActiveTab)}
+                onNavigateToTab={(tab) => handleTabChange(tab as ActiveTab)}
               />
             )}
 

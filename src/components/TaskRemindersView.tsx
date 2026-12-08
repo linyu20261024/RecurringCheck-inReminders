@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { TaskRecord, TaskRule, AppDataBackup } from '../types';
 import {
   getTodayString,
@@ -38,6 +38,7 @@ import {
 interface TaskRemindersViewProps {
   data: AppDataBackup;
   currentDate: string; // YYYY-MM-DD
+  resetSignal?: number;
   onDateChange: (newDate: string) => void;
   onUpdateRecord: (
     updatedRecord: TaskRecord,
@@ -59,6 +60,7 @@ type SortMode = 'time' | 'default';
 export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
   data,
   currentDate,
+  resetSignal,
   onDateChange,
   onUpdateRecord,
   onBatchUpdateRecords,
@@ -68,12 +70,20 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
   onDismissUndo,
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('platform');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedPlatform, setSelectedPlatform] = useState<string>('all');
   const [activeCheckInRecord, setActiveCheckInRecord] = useState<TaskRecord | null>(null);
   const [copiedPathId, setCopiedPathId] = useState<string | null>(null);
   const [selectedRecordIds, setSelectedRecordIds] = useState<Set<string>>(new Set());
+
+  // Clicking "今日提醒" always returns to the default "待办" filter
+  useEffect(() => {
+    if (resetSignal !== undefined && resetSignal > 0) {
+      setStatusFilter('pending');
+      setSelectedRecordIds(new Set());
+    }
+  }, [resetSignal]);
 
   // Time-sensitive & Time-based sorting controls
   const [timeSensitiveFirst, setTimeSensitiveFirst] = useState<boolean>(true);
@@ -577,18 +587,8 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
 
         {/* Row 2: Status Filter Chips & View Mode Switcher */}
         <div className="pt-2.5 sm:pt-3 flex flex-wrap items-center justify-between gap-2">
-          {/* Status Pills */}
+          {/* Status Pills (Default: 待办; 全部 requires manual selection) */}
           <div className="flex items-center gap-1 overflow-x-auto py-0.5 no-scrollbar w-full sm:w-auto">
-            <button
-              onClick={() => setStatusFilter('all')}
-              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                statusFilter === 'all'
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              全部 ({metrics.total})
-            </button>
             <button
               onClick={() => setStatusFilter('pending')}
               className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
@@ -634,6 +634,16 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
               }`}
             >
               跳过/再试 ({metrics.skipped})
+            </button>
+            <button
+              onClick={() => setStatusFilter('all')}
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                statusFilter === 'all'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              全部 ({metrics.total})
             </button>
           </div>
 
@@ -831,13 +841,28 @@ export const TaskRemindersView: React.FC<TaskRemindersViewProps> = ({
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 sm:p-12 text-center">
           <CheckCircle2 className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-500 mx-auto mb-2 sm:mb-3 opacity-80" />
           <h4 className="text-sm sm:text-base font-bold text-slate-800">
-            {todayRecords.length === 0 ? '该日期无周期任务安排' : '当前筛选条件下无任务'}
+            {todayRecords.length === 0
+              ? '该日期无周期任务安排'
+              : statusFilter === 'pending' && !searchQuery && selectedPlatform === 'all'
+                ? '今日待办已全部处理完毕'
+                : '当前筛选条件下无任务'}
           </h4>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
             {todayRecords.length === 0
               ? '可通过顶部日期选择或在规则管理中添加该日期的周期规则。'
-              : '尝试调整筛选状态或清空搜索关键词。'}
+              : statusFilter === 'pending' && !searchQuery && selectedPlatform === 'all'
+                ? `今日共 ${todayRecords.length} 项任务，如需查看已完成或跳过/再试记录可手动切换查看全部。`
+                : '尝试调整筛选状态或清空搜索关键词。'}
           </p>
+          {todayRecords.length > 0 && statusFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setStatusFilter('all')}
+              className="mt-3 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+            >
+              手动查看全部 ({todayRecords.length})
+            </button>
+          )}
         </div>
       ) : viewMode === 'platform' ? (
         /* PLATFORM AGGREGATED VIEW (HIGH DENSITY FOR MOBILE PHONES) */
